@@ -82,15 +82,27 @@ Public, **not gated**. Two things live in the repo that matter to us:
   normalization; the cell-level path (E-distance, bootstrap CIs, positive-control
   ceiling) still requires downloading cells. We use both and cross-check.
 - ⚠️ **Reliability limit (found empirically, Stage 5):** the L2 magnitude — any
-  variant — has a **cell-count noise floor**: within a fixed dose,
-  `spearman(||LFC||, n_cells) ≈ −0.41`. Because `n_cells` changes across doses
-  (cytotoxicity), this biases the dose ordering, and it does so *differently per
-  cell line* (A549, high n_cells → monotonic under every definition; COLO 205,
-  low n_cells → anti-monotonic under HVG, monotonic under others, and still
-  anti-monotonic when n_cells is balanced across doses). ⇒ the DE path can show
-  that monotonicity **varies by cell line** and that A549 is monotonic, but it
-  **cannot reliably fix the per-cell-line sign**. Doing so needs the cell-level
-  path (E-distance / equal-n subsampling), which removes the cell-count confound.
+  variant — is coupled to cell count: within a fixed dose,
+  `spearman(||LFC||, n_cells) ≈ −0.32..−0.45`. Because `n_cells` changes across
+  doses (cytotoxicity), this can bias the dose ordering, *differently per cell
+  line* (A549, high n_cells → monotonic under every definition; COLO 205, low
+  n_cells → anti-monotonic under HVG). **This is NOT simple estimation noise:** a
+  per-gene noise-variance correction using `lfcSE`
+  (`sqrt(sum max(LFC²−lfcSE²,0))`) barely changes DOA and does **not** flip COLO
+  205's sign, and the coupling survives balancing n_cells across doses. So the
+  coupling is either biological (potency couples cell death to response size) or
+  a DESeq2 size-factor/DMSO-normalization effect. ⇒ the DE path robustly shows
+  monotonicity **varies by cell line** (A549 monotonic, COLO 205 anti-monotonic),
+  but **cannot decide whether COLO 205's sign is real biology or a DESeq2/DMSO
+  artifact.** Deciding needs an independent magnitude (cell-level **E-distance**,
+  which ignores DESeq2's model) or an independent dataset (**Sci-Plex**).
+- ⛔ **HF rate limits:** many small range-reads (Parquet footer probing, obs
+  row-group reads) trigger HTTP 429 "Too Many Requests" when unauthenticated.
+  Full-file `hf_hub_download` is fine (used for the DE files and cell shards). The
+  shard→plate index (`data/processed/shard_plate_index.parquet`, all 3388 shards,
+  each = one plate, ~200–300 shards/plate) was built via footers but is fragile;
+  the obs `plate`→`dose` map needed for full cell-level dose assignment is
+  429-blocked without an HF token.
 - File layout: DE files are ordered by (cell_line, dose, drug); each cell line
   spans ~18–28 files. Verified blocks: A549 ≈ 0–27, COLO 205 ≈ 28–41,
   HT-29 ≈ 42–61, SW480 ≈ 62+, HS-578T ≈ 82–99. Unauthenticated HF throughput
