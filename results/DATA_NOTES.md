@@ -81,6 +81,20 @@ Public, **not gated**. Two things live in the repo that matter to us:
   the brief's `CPM+log1p`. It is a legitimate plate-matched delta but a different
   normalization; the cell-level path (E-distance, bootstrap CIs, positive-control
   ceiling) still requires downloading cells. We use both and cross-check.
+- ⚠️ **Reliability limit (found empirically, Stage 5):** the L2 magnitude — any
+  variant — has a **cell-count noise floor**: within a fixed dose,
+  `spearman(||LFC||, n_cells) ≈ −0.41`. Because `n_cells` changes across doses
+  (cytotoxicity), this biases the dose ordering, and it does so *differently per
+  cell line* (A549, high n_cells → monotonic under every definition; COLO 205,
+  low n_cells → anti-monotonic under HVG, monotonic under others, and still
+  anti-monotonic when n_cells is balanced across doses). ⇒ the DE path can show
+  that monotonicity **varies by cell line** and that A549 is monotonic, but it
+  **cannot reliably fix the per-cell-line sign**. Doing so needs the cell-level
+  path (E-distance / equal-n subsampling), which removes the cell-count confound.
+- File layout: DE files are ordered by (cell_line, dose, drug); each cell line
+  spans ~18–28 files. Verified blocks: A549 ≈ 0–27, COLO 205 ≈ 28–41,
+  HT-29 ≈ 42–61, SW480 ≈ 62+, HS-578T ≈ 82–99. Unauthenticated HF throughput
+  ≈ 1.3 MB/s aggregate (~91 MB/file) — bandwidth-bound.
 
 ### Data-path strategy (consequence of the above)
 - **Primary / scalable (cell-free):** precomputed DE → `m_l2` per dose → DOA/wMVR/ρ

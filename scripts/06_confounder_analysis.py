@@ -100,6 +100,14 @@ def main() -> None:
             sens_rows.append((label, np.mean(dd), np.mean(ww),
                               float(np.mean([x == 1.0 for x in dd]))))
 
+    # DE-magnitude reliability: does ||LFC|| track cell count (noise floor)?
+    noise_rho = np.nan
+    if cache.exists():
+        cc = cond[cond["n_cells_trt"] >= 50]
+        rr = [spearmanr(g["m_l2_hvg"], g["n_cells_trt"]).correlation
+              for _, g in cc.groupby(["cell_name", "dose"]) if len(g) > 10]
+        noise_rho = float(np.nanmedian(rr))
+
     # 1+2 population summary + null -------------------------------------------
     doa_obs, doa_p, doa_z, doa_null = population_permutation_null(
         mags, M.dose_ordering_accuracy, "greater", n_perm, seed)
@@ -196,10 +204,26 @@ are a separate, censored form of the confounder. The monotonic-GT subset
         f"| {lab} | {d:.3f} | {w:.3f} | {p:.0%} |\n" for lab, d, w, p in sens_rows
     ) + f"""
 `m_l2_hvg` (L2 of `log2FoldChange` on a common top-{cfg['preprocess']['n_hvg']}
-high-baseMean gene set, same genes at every dose) is the correct magnitude. L2
-over **all** genes or over **`stat`** is confounded by statistical power
-(`n_cells`, `n_genes_tested` both peak at the middle dose 0.5 µM) and understates
-monotonicity.
+high-baseMean gene set, same genes at every dose) removes the gene-SET and
+statistical-power confounds that make L2 over **all** genes or over **`stat`**
+unreliable (`n_cells`/`n_genes_tested` peak at the middle dose). It does NOT
+remove the cell-count noise floor (next section), so no DE-path variant is fully
+clean — the sensitivity spread across definitions is itself a reliability warning.
+
+## ⚠️ DE-path magnitude reliability (important)
+The L2 magnitude (any variant) is confounded by a **cell-count noise floor**:
+within a fixed dose, `spearman(m_l2_hvg, n_cells) = {noise_rho:+.2f}` (median over
+cell×dose groups) — fewer cells inflate ‖LFC‖. Because n_cells varies across
+doses (cytotoxicity), this biases the dose ordering. It is **cell-line specific**:
+A549 (high n_cells) is monotonic under every magnitude definition; COLO 205 (low
+n_cells) is anti-monotonic under the HVG magnitude but monotonic under the others,
+and stays anti-monotonic even when cell counts are balanced across doses — so its
+sign cannot be trusted from the DE path alone. **Robust conclusions** from this
+pilot: A549 is monotonic; the aggregate is weakly-but-significantly monotonic
+(> chance, p<0.001); monotonicity varies strongly by cell line; violations are
+common. Resolving the per-cell-line sign (esp. COLO 205: real biology vs. noise)
+requires the **cell-level path** — E-distance and/or equal-n subsampling, which
+removes the cell-count confound.
 
 ## Caveats / what is NOT yet done (Stage-3 review gate)
 - **Single cell line (A549 only).** The DE files are ordered (cell, dose, drug);
