@@ -47,31 +47,38 @@ def _l2_finite(v: np.ndarray) -> float:
     return float(np.linalg.norm(v))
 
 
-def build_hvg(paths, n_hvg: int, log) -> pd.Index:
-    """Global common HVG = top-n_hvg genes by mean DESeq2 baseMean across files."""
-    tot = None
-    cnt = None
+def build_hvg_per_cell(paths, n_hvg: int, log) -> dict:
+    """Per-cell-line common HVG = top-n_hvg genes by mean baseMean *within that
+    cell line*. Using the cell line's own high-expression genes avoids diluting
+    the magnitude with genes that are off in that line. The same HVG set is used
+    at every dose of a condition, so the dose comparison stays fair."""
+    acc = {}  # cell_name -> {"tot": Series, "cnt": Series}
     for p in paths:
-        t = pq.read_table(p, columns=["gene_name", "baseMean"]).to_pandas()
-        s = t.groupby("gene_name")["baseMean"].sum()
-        c = t.groupby("gene_name")["baseMean"].count()
-        tot = s if tot is None else tot.add(s, fill_value=0)
-        cnt = c if cnt is None else cnt.add(c, fill_value=0)
-    mean_bm = (tot / cnt).sort_values(ascending=False)
-    hvg = mean_bm.head(n_hvg).index
-    log.info("selected %d HVG (top by mean baseMean); baseMean range %.1f..%.1f",
-             len(hvg), mean_bm.iloc[min(n_hvg, len(mean_bm)) - 1], mean_bm.iloc[0])
-    return hvg
+        t = pq.read_table(p, columns=["Cell_Name_Vevo", "gene_name", "baseMean"]).to_pandas()
+        for cname, tc in t.groupby("Cell_Name_Vevo"):
+            s = tc.groupby("gene_name")["baseMean"].sum()
+            c = tc.groupby("gene_name")["baseMean"].count()
+            if cname not in acc:
+                acc[cname] = {"tot": s, "cnt": c}
+            else:
+                acc[cname]["tot"] = acc[cname]["tot"].add(s, fill_value=0)
+                acc[cname]["cnt"] = acc[cname]["cnt"].add(c, fill_value=0)
+    hvg_by_cell = {}
+    for cname, d in acc.items():
+        mean_bm = (d["tot"] / d["cnt"]).sort_values(ascending=False)
+        hvg_by_cell[cname] = set(mean_bm.head(n_hvg).index)
+    log.info("selected top-%d HVG per cell line for %d cell lines: %s",
+             n_hvg, len(hvg_by_cell), sorted(hvg_by_cell)[:8])
+    return hvg_by_cell
 
 
-def extract_conditions(path: str, hvg: set) -> pd.DataFrame:
+def extract_conditions(path: str, hvg_by_cell: dict) -> pd.DataFrame:
     df = pq.read_table(path, columns=["gene_name", "log2FoldChange", "stat", *GROUP_KEYS]).to_pandas()
     df["concentration"] = df["concentration"].astype(float).round(3)
-    is_hvg = df["gene_name"].isin(hvg)
     recs = []
     for key, g in df.groupby(GROUP_KEYS, sort=False):
         drug, cell, cname, conc, plate, nct, ncc = key
-        gh = g[is_hvg.loc[g.index]]
+        gh = g[g["gene_name"].isin(hvg_by_cell.get(cname, set()))]
         recs.append(dict(
             drug=drug, cell_line=cell, cell_name=cname, dose=conc, plate=str(plate),
             n_cells_trt=int(nct), n_cells_ctrl=int(ncc),
@@ -106,15 +113,15 @@ def main() -> None:
         log.info("downloading DE file %d ...", i)
         paths.append(hf_hub_download(REPO, DE_TEMPLATE.format(i=i), repo_type="dataset",
                                      local_dir=args.raw_dir))
-    log.info("have %d DE files [%.0fs]; building HVG ...", len(paths), time.time() - t0)
+    log.info("have %d DE files [%.0fs]; building per-cell-line HVG ...", len(paths), time.time() - t0)
 
-    hvg = build_hvg(paths, n_hvg, log)
-    pd.Series(hvg, name="gene_name").to_csv(args.hvg_out, index=False)
-    hvg_set = set(hvg)
+    hvg_by_cell = build_hvg_per_cell(paths, n_hvg, log)
+    pd.DataFrame([(c, g) for c, gs in hvg_by_cell.items() for g in gs],
+                 columns=["cell_name", "gene_name"]).to_csv(args.hvg_out, index=False)
 
     frames = []
     for i, p in zip(range(args.start, args.end), paths):
-        cond = extract_conditions(p, hvg_set)
+        cond = extract_conditions(p, hvg_by_cell)
         frames.append(cond)
         log.info("  file %d: %d conditions (%s @ %s uM) [%.0fs]", i, len(cond),
                  cond["cell_name"].iloc[0], sorted(cond["dose"].unique()), time.time() - t0)

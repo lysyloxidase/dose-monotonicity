@@ -120,6 +120,15 @@ def main() -> None:
     # 4 monotonic-GT subset ----------------------------------------------------
     mono = res[res["gt_monotonic"]]
 
+    # per-cell-line breakdown
+    pc = (res.groupby("cell_name")
+          .agg(n=("doa", "size"), doa=("doa", "mean"), wmvr=("wmvr", "mean"),
+               pct_mono=("gt_monotonic", "mean"), med_rho=("spearman", "median"))
+          .sort_values("doa", ascending=False))
+    percell_md = "| cell line | n | mean DOA | mean wMVR | median rho | % GT-mono |\n|---|---|---|---|---|---|\n"
+    for cl, r in pc.iterrows():
+        percell_md += f"| {cl} | {int(r['n'])} | {r['doa']:.3f} | {r['wmvr']:.3f} | {r['med_rho']:.2f} | {r['pct_mono']:.1%} |\n"
+
     # ---- figures ----
     fig, ax = plt.subplots(1, 2, figsize=(11, 4))
     ax[0].hist(doa_null, bins=30, color="0.7", label="label-permutation null")
@@ -158,6 +167,8 @@ series): **{n}**.
 Bootstrap CI here resamples **conditions** (the DE path has no cells for a
 cell-level CI; that comes from the cell-level pipeline).
 
+### Per cell line
+{percell_md}
 ## Cytotoxicity confounder (Sekcja 7)
 `cytotox_ratio` = surviving cell fraction at {doses[-1]} uM vs {doses[0]} uM
 (low = more death). Spearman(cytotox_ratio, wMVR) = **{rho_cyto_wmvr:.3f}**
