@@ -115,7 +115,27 @@ Public, **not gated**. Two things live in the repo that matter to us:
   cells to compute CPM+log1p pseudobulk, E-distance, bootstrap CIs, and the
   positive-control ceiling, and to cross-check the ordering vs the DE path.
 
-## Sci-Plex (`GSE139944`) — NOT YET PROBED (Stage 6)
-- [ ] dose column + units (expected nM: {10, 100, 1000, 10000}).
-- [ ] drug / product-name column; vehicle label.
-- [ ] cell-line column (expected A549/K562/MCF7).
+## Sci-Plex (`GSE139944`, sci-Plex3 screen = GSM4150378) — VERIFIED
+Independent validation set (different platform sci-RNA-seq3 + normalization).
+Downloaded from NCBI FTP (`.../geo/samples/GSM4150nnn/GSM4150378/suppl/`) — no HF
+rate limit. Files used:
+- `..._pData.txt.gz` (85 MB) — **per-cell metadata**, R `write.table` format
+  (space-sep, quoted strings; read with `sep=" ", quotechar='"'`). 799,317 cells,
+  39 cols. Key: `cell` (barcode), `cell_type` ∈ {A549, MCF7, K562}, `dose`
+  (nM: **0, 10, 100, 1000, 10000**), `vehicle` (bool; True = control, dose 0),
+  `product_name` (drug), `n.umi`, `replicate` {rep1, rep2}, `time_point`=24,
+  `culture_plate`, `target`, `pathway*`.
+- `..._gene.annotations.txt.gz` — 110,984 genes: `id` (Ensembl) + `gene_short_name`;
+  line order = matrix **gene index** (1-based).
+- `..._cell.annotations.txt.gz` — 799,317 barcodes; line order = matrix **cell
+  index** (1-based). Same order as pData (same first barcode) but join by barcode
+  to be safe.
+- `..._UMI.count.matrix.gz` (3.1 GB) — sparse triplets **`gene_idx<TAB>cell_idx<TAB>count`**,
+  1-based. Read tab-sep with the pandas **C engine** (Python engine is far too slow
+  for ~10^8+ nonzeros).
+
+Design: 189 drugs × 3 cell lines × 4 doses; **all 564 (cell_line, drug) pairs
+have the full 4-dose series** (median 264 cells/condition). Control = `vehicle`
+cells of the same cell_type (dose 0). K=4 ⇒ 6 dose pairs (a stronger ordering
+test than Tahoe's K=3). Pseudobulk = mean over cells of `log1p(count/n.umi*1e4)`,
+streamed (see `scripts/12_sciplex_pseudobulk.py`).
