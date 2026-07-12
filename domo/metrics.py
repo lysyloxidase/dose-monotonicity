@@ -253,6 +253,13 @@ def e_distance(
     use_pca : if False, distances are computed in the raw feature space.
     max_cells : optional per-set subsample cap to bound the O(n^2) cost.
     random_state : seed for subsampling and PCA (deterministic).
+
+    Caveat: E-distance is a V-statistic sensitive to duplicate points. Estimating
+    its CI by resampling cells *with replacement* (ordinary bootstrap) biases it
+    upward — duplicates shrink the within-group terms. Prefer subsampling without
+    replacement (m-out-of-n) for E-distance CIs. (Bootstrapping a monotonicity
+    metric like DOA/wMVR over the per-dose E-distances is less affected, since the
+    bias is similar across doses and the metric is ordering-based.)
     """
     X = np.asarray(X, dtype=float)
     Y = np.asarray(Y, dtype=float)
