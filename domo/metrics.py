@@ -41,6 +41,7 @@ __all__ = [
     "weighted_mvr",
     "dose_spearman",
     "all_metrics",
+    "is_ground_truth_monotonic",
     "l2_magnitude",
     "e_distance",
     "condition_magnitudes",
@@ -178,6 +179,28 @@ def all_metrics(m: Sequence[float], tie_value: float = 0.5) -> dict:
     }
 
 
+def is_ground_truth_monotonic(m: Sequence[float], criterion: str = "strict") -> bool:
+    """Whether a ground-truth response-magnitude sequence is monotonic.
+
+    Defines the "monotonic ground truth" subset (Sekcja 7): the (drug, cell-line)
+    pairs on which model metrics are reported *separately*, to isolate the
+    cytotoxicity confounder (high-dose cell death biologically breaking the dose
+    order). Aggregating these labels into conditional summaries over many
+    conditions is the job of the confounder-analysis stage, not this library.
+
+    criterion:
+        "strict"        — strictly increasing (GT DOA == 1.0). Spec default.
+        "nondecreasing" — allows ties (magnitude never decreases with dose).
+    """
+    m = _as_magnitudes(m)
+    diffs = np.diff(m)
+    if criterion == "strict":
+        return bool(np.all(diffs > 0))
+    if criterion == "nondecreasing":
+        return bool(np.all(diffs >= 0))
+    raise ValueError("criterion must be 'strict' or 'nondecreasing'")
+
+
 def metric_fn_by_name(name: str, tie_value: float = 0.5) -> Callable[[np.ndarray], float]:
     """Return a single-argument metric callable ``f(m) -> float`` by name.
 
@@ -278,9 +301,19 @@ def condition_magnitudes(
 
         l2:    lambda P, C: l2_magnitude(P.mean(0) - C.mean(0))
         edist: lambda P, C: e_distance(P, C)
+
+    Magnitudes are expected to be non-negative (L2 norms, energy distances), but
+    that is not enforced here — only finiteness is, so a broken ``magnitude_fn``
+    (NaN / inf) fails fast instead of silently corrupting a downstream metric.
     """
-    return np.array([float(magnitude_fn(np.asarray(P), np.asarray(control_cells)))
+    mags = np.array([float(magnitude_fn(np.asarray(P), np.asarray(control_cells)))
                      for P in cells_by_dose])
+    if not np.all(np.isfinite(mags)):
+        raise ValueError(
+            f"magnitude_fn produced non-finite magnitudes {mags}; check the "
+            "magnitude function and its cell inputs"
+        )
+    return mags
 
 
 # --------------------------------------------------------------------------- #
@@ -324,6 +357,14 @@ def permutation_null(
 
     Returns a :class:`NullResult` with empirical p-value and z-score. A small
     p-value means the observed ordering is more monotonic than chance.
+
+    Scope: this null permutes the K *pre-aggregated* magnitudes — it tests
+    whether the observed ordering could arise from random dose-label assignment
+    to fixed magnitudes. It does NOT model the sampling variability of the
+    magnitude estimates themselves; pair it with
+    :func:`bootstrap_condition_metric` for that. Note also that K=2 gives only
+    two permutations, so the p-value is always in {0.5, 1.0} — K>=3 is required
+    for any statistical power.
     """
     if direction not in ("greater", "less"):
         raise ValueError("direction must be 'greater' or 'less'")
@@ -385,6 +426,12 @@ def bootstrap_condition_metric(
     magnitudes, and recomputes the metric — ``n_boot`` times. Returns the
     point estimate and a percentile (1-alpha) CI. No metric should be reported
     without this CI (Sekcja 12).
+
+    Caveat: DOA and MVR are *discrete* at small K (for K=3 DOA takes only the 7
+    values {0, 1/6, ..., 1}), so a naive percentile CI can be miscalibrated near
+    the [0, 1] boundary. wMVR / spearman are continuous and unaffected. A BCa /
+    calibration study for DOA-MVR at K in {3, 4} is deferred to a dedicated
+    calibration script; percentile CIs are reported with this caveat noted.
     """
     cells_by_dose = [np.asarray(P) for P in cells_by_dose]
     control_cells = np.asarray(control_cells)
@@ -417,6 +464,7 @@ def positive_control_ceiling(
     n_splits: int = 20,
     alpha: float = 0.05,
     seed: int = 0,
+    split_control: bool = True,
 ) -> CeilingResult:
     """Positive-control ceiling: the metric achievable at this sampling depth.
 
@@ -426,6 +474,18 @@ def positive_control_ceiling(
     since even independent halves of the *ground-truth* data disagree by exactly
     this much sampling noise (cf. the "interpolated duplicate" ceiling of
     Systema / DRF, Miller et al.). Every model is compared against this ceiling.
+
+    ``split_control`` (default True) also bisects the control cells in parallel
+    so each of the two pseudo-replicates is a *fully independent* mini-experiment
+    (independent perturbed AND control halves). Sharing one control across halves
+    correlates the two magnitude estimates via the common control term and
+    inflates the ceiling; set it False only when the control is too small to
+    halve.
+
+    The returned CI is the (1-alpha) *percentile spread* of the per-half metric
+    values (a description of half-split variability), not a standard error of the
+    mean — its width converges to the true spread, it does not shrink to 0 as
+    ``n_splits`` grows.
     """
     cells_by_dose = [np.asarray(P) for P in cells_by_dose]
     control_cells = np.asarray(control_cells)
@@ -439,8 +499,14 @@ def positive_control_ceiling(
             h = len(P) // 2
             halves_a.append(P[idx[:h]])
             halves_b.append(P[idx[h:]])
-        for half in (halves_a, halves_b):
-            values.append(metric_fn(condition_magnitudes(half, control_cells, magnitude_fn)))
+        if split_control:
+            cidx = rng.permutation(len(control_cells))
+            ch = len(control_cells) // 2
+            controls = (control_cells[cidx[:ch]], control_cells[cidx[ch:]])
+        else:
+            controls = (control_cells, control_cells)
+        for half, ctrl in zip((halves_a, halves_b), controls):
+            values.append(metric_fn(condition_magnitudes(half, ctrl, magnitude_fn)))
     values = np.asarray(values, dtype=float)
     lo, hi = np.quantile(values, [alpha / 2.0, 1.0 - alpha / 2.0])
     return CeilingResult(float(values.mean()), float(lo), float(hi), values)

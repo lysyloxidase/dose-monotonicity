@@ -48,7 +48,7 @@ the best achievable at the given sampling noise). These live in
 
 ```bash
 make setup     # create .venv, install the CPU statistical stack
-make test      # run the metrics test suite (30 tests)
+make test      # run the metrics test suite (38 tests)
 ```
 
 No conda is required for Stages 1–6 (pure statistics; CPU/laptop). The full
@@ -81,7 +81,8 @@ results/     main_table.csv, figures/, REPORT.md, DATA_NOTES.md
 ## Status
 
 - [x] **Stage 0** — repo, `environment.yml`, `config.yaml`, venv, imports verified.
-- [x] **Stage 1** — `domo/metrics.py` + `tests/test_metrics.py` (30 tests green).
+- [x] **Stage 1** — `domo/metrics.py` + `tests/test_metrics.py` (38 tests green;
+  hardened via an adversarial multi-agent review).
 - [ ] Stage 2 — Tahoe pilot pseudobulk (plate-matched DMSO controls).
 - [ ] Stage 3 — ground-truth monotonicity + cytotoxicity confounder → **review gate**.
 - [ ] Stages 4–8 — baselines, scale-up, Sci-Plex, DL models, H1 + report.

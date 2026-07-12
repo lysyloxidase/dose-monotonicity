@@ -134,16 +134,43 @@ def test_monotonic_is_significant_wmvr():
     assert res.p_value < 0.05          # smaller wMVR = more monotonic
 
 
-def test_random_permutation_pvalue_is_calibrated():
-    """Under the null (random magnitude vectors), the mean permutation p-value
-    is ~0.5 — i.e. random orderings are NOT flagged significant on average."""
+def test_random_permutation_pvalue_is_calibrated_exact():
+    """EXACT path (K=4 -> 24 perms enumerated). Under the null (random magnitude
+    vectors) the mean permutation p-value is ~0.5 — random orderings are NOT
+    flagged significant on average."""
     rng = np.random.default_rng(1)
     ps = []
     for _ in range(300):
-        m = rng.standard_normal(4)  # K=4 -> 24 perms, exact
-        ps.append(M.permutation_null(m, M.dose_ordering_accuracy,
-                                     direction="greater").p_value)
+        m = rng.standard_normal(4)  # K=4 -> 24 perms, exact enumeration
+        res = M.permutation_null(m, M.dose_ordering_accuracy, direction="greater")
+        assert res.exact  # this test only exercises the enumerated path
+        ps.append(res.p_value)
     assert 0.4 < np.mean(ps) < 0.62
+
+
+def test_random_permutation_pvalue_is_calibrated_sampled():
+    """SAMPLED path (K=8 -> 8!=40320 > n_perm, so random permutations + the
+    (b+1)/(m+1) Monte-Carlo p-value). The exact-path tests never reach this code;
+    this verifies the sampled formula is calibrated (mean p ~0.5) and that it
+    actually samples (exact is False)."""
+    rng = np.random.default_rng(7)
+    ps = []
+    for _ in range(120):
+        m = rng.standard_normal(8)
+        res = M.permutation_null(m, M.dose_ordering_accuracy,
+                                 direction="greater", n_perm=400, seed=int(rng.integers(1 << 30)))
+        assert not res.exact and res.n == 400
+        ps.append(res.p_value)
+    assert 0.4 < np.mean(ps) < 0.62
+
+
+def test_sampled_permutation_null_is_seed_deterministic():
+    """Same seed -> identical sampled null -> identical p-value (reproducibility)."""
+    m = list(np.random.default_rng(0).standard_normal(8))
+    a = M.permutation_null(m, M.weighted_mvr, direction="less", n_perm=400, seed=123)
+    b = M.permutation_null(m, M.weighted_mvr, direction="less", n_perm=400, seed=123)
+    assert not a.exact
+    assert a.p_value == b.p_value and a.z_score == b.z_score
 
 
 def test_permutation_direction_validated():
@@ -244,6 +271,60 @@ def test_metric_fn_by_name_registry():
     assert M.metric_fn_by_name("doa")([3.0, 2.0, 1.0]) == 0.0
     with pytest.raises(KeyError):
         M.metric_fn_by_name("nope")
+
+
+def test_positive_control_ceiling_reproducible_across_seeds():
+    """Different seeds estimate the SAME underlying ceiling -> similar means.
+    (We do not assert the CI narrows with more splits: this CI is a percentile
+    spread of half-split values, which converges to a fixed width, not 0.)"""
+    cells, control = _synthetic_monotonic_cells(n=200)
+    l2 = lambda P, C: M.l2_magnitude(P.mean(0) - C.mean(0))
+    c1 = M.positive_control_ceiling(cells, control, l2, M.dose_ordering_accuracy,
+                                    n_splits=20, seed=0)
+    c2 = M.positive_control_ceiling(cells, control, l2, M.dose_ordering_accuracy,
+                                    n_splits=20, seed=999)
+    assert abs(c1.mean - c2.mean) < 0.15
+
+
+def test_positive_control_ceiling_split_control_flag():
+    """Independent-control (default) and shared-control variants both run and stay
+    high for clean monotonic data; they need not be equal."""
+    cells, control = _synthetic_monotonic_cells(n=200)
+    l2 = lambda P, C: M.l2_magnitude(P.mean(0) - C.mean(0))
+    split = M.positive_control_ceiling(cells, control, l2, M.dose_ordering_accuracy,
+                                       n_splits=15, seed=0, split_control=True)
+    shared = M.positive_control_ceiling(cells, control, l2, M.dose_ordering_accuracy,
+                                        n_splits=15, seed=0, split_control=False)
+    assert split.mean > 0.9 and shared.mean > 0.9
+
+
+def test_sort_by_dose_stable_on_tied_doses():
+    doses = [1.0, 1.0, 2.0, 1.0]
+    mags = [10.0, 20.0, 30.0, 15.0]
+    # stable sort keeps original order among tied doses: [10, 20, 15] then 30
+    np.testing.assert_array_equal(M.sort_by_dose(doses, mags), [10.0, 20.0, 15.0, 30.0])
+
+
+def test_dose_ordering_accuracy_rejects_nonfinite():
+    for bad in ([1.0, np.nan, 2.0], [1.0, np.inf, 2.0], [1.0, -np.inf, 2.0]):
+        with pytest.raises(ValueError):
+            M.dose_ordering_accuracy(bad)
+
+
+def test_condition_magnitudes_rejects_nonfinite_output():
+    cells, control = _synthetic_monotonic_cells()
+    with pytest.raises(ValueError):
+        M.condition_magnitudes(cells, control, lambda P, C: np.nan)
+
+
+def test_is_ground_truth_monotonic():
+    assert M.is_ground_truth_monotonic([1.0, 2.0, 3.0]) is True
+    assert M.is_ground_truth_monotonic([1.0, 3.0, 2.0]) is False
+    assert M.is_ground_truth_monotonic([1.0, 1.0, 2.0]) is False            # tie: not strict
+    assert M.is_ground_truth_monotonic([1.0, 1.0, 2.0], "nondecreasing") is True
+    assert M.is_ground_truth_monotonic([2.0, 1.0, 3.0], "nondecreasing") is False
+    with pytest.raises(ValueError):
+        M.is_ground_truth_monotonic([1.0, 2.0], criterion="bad")
 
 
 # --------------------------------------------------------------------------- #
