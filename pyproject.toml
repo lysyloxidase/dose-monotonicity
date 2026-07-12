@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dose-monotonicity"
+version = "0.1.0"
+description = "Metrics and benchmark pipeline for dose-response monotonicity in virtual-cell models"
+requires-python = ">=3.9"
+
+[tool.setuptools]
+packages = ["domo"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra -q"
+filterwarnings = [
+    # E-distance on tiny/degenerate synthetic sets can trigger benign PCA warnings
+    "ignore::RuntimeWarning",
+]

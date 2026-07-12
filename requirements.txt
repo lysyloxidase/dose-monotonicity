@@ -1,0 +1,19 @@
+# Pip fallback for the CPU-only statistical pipeline (Stages 1-6).
+# Full env (incl. single-cell IO + DL models) lives in environment.yml.
+#   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+numpy>=1.24,<2.1
+scipy>=1.11
+scikit-learn>=1.3
+pandas>=2.0
+statsmodels>=0.14
+pyyaml>=6.0
+matplotlib>=3.7
+pytest>=7.4
+tqdm>=4.66
+# Uncomment for Stages 2+ (data download / single-cell IO):
+# anndata>=0.10
+# scanpy>=1.10
+# datasets>=2.19
+# pertpy>=0.9
+# rdkit>=2023.9
+# GEOparse>=2.0

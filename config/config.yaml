@@ -1,0 +1,117 @@
+# =============================================================================
+# DoseMonotonicity — central configuration
+# Every stochastic step MUST read its seed from here (numpy / torch / random).
+# Every path the pipeline reads or writes MUST be resolved from here.
+# =============================================================================
+
+project:
+  name: dose-monotonicity
+  # Single global seed. Derived seeds (per-bootstrap, per-permutation) are built
+  # deterministically from this via numpy.random.default_rng(seed) + SeedSequence.
+  seed: 0
+
+paths:
+  root: .
+  data_raw: data/raw
+  data_processed: data/processed
+  pseudobulk: data/processed/pseudobulk        # cached small objects (parquet / h5ad)
+  results: results
+  figures: results/figures
+  tables: results
+  logs: results/logs
+  data_notes: results/DATA_NOTES.md
+
+# -----------------------------------------------------------------------------
+# Expression preprocessing (Krok 1: pseudobulk + delta)
+# -----------------------------------------------------------------------------
+preprocess:
+  normalize_target_sum: 10000.0   # normalize_total(target_sum=1e4) -> log1p
+  log1p: true
+  n_hvg: 2000                     # common HVG set for L2 magnitude
+  # DMSO control matching: MUST match on these obs columns (plate-matched,
+  # never global). Order = matching priority.
+  control_match_keys: [plate, cell_line]
+  control_label: DMSO             # value in the `drug` column marking vehicle control
+
+# -----------------------------------------------------------------------------
+# Response-magnitude estimators (Krok 2). Both are computed = ablation.
+# -----------------------------------------------------------------------------
+magnitude:
+  l2:
+    space: hvg                    # L2 norm of delta on the common HVG set
+  edist:
+    n_pcs: 50                     # E-distance computed on this many PCs
+    metric: sqeuclidean           # scperturb convention
+    max_cells_per_condition: 1500 # subsample cells before pairwise distances (memory)
+
+# -----------------------------------------------------------------------------
+# Metrics + calibration (Krok 3 + 4)
+# -----------------------------------------------------------------------------
+metrics:
+  tie_value: 0.5                  # DOA contribution of a tied pair m(i)==m(j)
+  # Weighted MVR (wMVR) is the flagship metric.
+
+calibration:
+  n_perm: 1000                    # label-permutation null (exact enum when K! <= n_perm)
+  n_bootstrap: 200                # cell-level bootstrap resamples for 95% CI
+  ci_alpha: 0.05                  # -> 95% CI
+  perm_pvalue_plus_one: true      # (b+1)/(m+1) Monte-Carlo p-value correction
+  positive_control_splits: 1      # #random half-splits averaged for the ceiling
+
+# -----------------------------------------------------------------------------
+# Datasets
+# -----------------------------------------------------------------------------
+datasets:
+  tahoe:
+    hf_id: tahoebio/Tahoe-100M
+    streaming: true               # NEVER download the full 95M cells
+    doses_uM: [0.05, 0.5, 5.0]    # K = 3
+    dose_ref_uM: 0.05             # x_ref for the log-dose baseline
+    # Exact obs column names are UNKNOWN until probed -> see results/DATA_NOTES.md.
+    # These are hypotheses to verify empirically in scripts/01_download_tahoe.py.
+    columns_hypothesis:
+      dose: drug_dose             # VERIFY via ds.features before use
+      drug: drug
+      cell_line: cell_line
+      plate: plate
+      smiles: canonical_smiles
+      moa: moa-fine
+    pilot:                        # Etap 2: small pilot subset
+      n_drugs: 20
+      n_cell_lines: 5
+      cells_per_condition: 200    # subsample per (drug, cell_line, dose)
+  sciplex:
+    geo_id: GSE139944
+    doses_nM: [10, 100, 1000, 10000]   # K = 4  (10nM / 100nM / 1uM / 10uM)
+    dose_ref_nM: 10
+    cell_lines: [A549, K562, MCF7]
+    columns_hypothesis:
+      dose: dose
+      drug: product_name
+      cell_line: cell_type
+
+# -----------------------------------------------------------------------------
+# Baselines (Sekcja 5) — all six are implemented and always reported.
+# -----------------------------------------------------------------------------
+baselines:
+  - permute_dose        # negative control / lower bound
+  - control_nochange    # delta = 0
+  - train_mean          # scaled mean training delta (Ahlmann-Eltze trivial)
+  - log_dose            # KEY: delta_hat_k = alpha * log(x_k/x_ref) * v_hat
+  - linear_interp       # linear magnitude interpolation
+  - nearest_drug        # transfer from most similar drug (ECFP4 / MoA)
+
+# -----------------------------------------------------------------------------
+# Model evaluation splits (Sekcja 6)
+# -----------------------------------------------------------------------------
+split:
+  primary: leave_drug_out         # generalize monotonicity to UNSEEN drugs
+  secondary: leave_cell_line_out
+  stratify_by: moa-fine           # avoid MoA-class leakage across train/test
+  test_fraction: 0.2
+
+models: []                        # populated in Etap 7 (STATE / chemCPA / CPA)
+
+logging:
+  level: INFO
+  to_file: true
