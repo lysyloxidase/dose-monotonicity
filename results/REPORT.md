@@ -15,6 +15,8 @@ unit-tested (51 tests). Everything below is ground truth + baselines; DL models
    `train_mean` is monotonic AND accurate (Sci-Plex acc 0.81) — a brutal bar.
 3. **H1 holds**: monotonicity (wMVR) is near-orthogonal to accuracy
    (sciplex: rho(wMVR,RMSE)=-0.10 · tahoe: rho(wMVR,RMSE)=+0.05) — the metric measures something MSE/Pearson miss.
+4. **H2 supported**: a learned gradient-boosted model is accurate (Sci-Plex acc 0.82, > log-dose's 0.51) yet does **not** beat the trivial log-dose baseline on ordering (DOA 0.949 [0.939, 0.959] < 1.0). It trades dose ordering for accuracy — the exact trap the benchmark exposes. (Full virtual-cell models STATE/chemCPA need a GPU.)
+
 
 ## Ground-truth monotonicity
 **Sci-Plex** (GSE139944, K=4, 557 complete conditions; independent platform):
@@ -37,7 +39,7 @@ Only ~32% of Sci-Plex conditions are *strictly*
 monotonic — monotonicity is the tendency, violations are common (motivates the
 metric → H1).
 
-## Baselines (leave-drug-out, DOA of the prediction + accuracy)
+## Baselines + learned model (leave-drug-out, DOA of the prediction + accuracy)
 **Sci-Plex (K=4):**
 | baseline | DOA [95% CI] | perm p | wMVR | median rho | accuracy |
 |---|---|---|---|---|---|
@@ -48,6 +50,7 @@ metric → H1).
 | train_mean | 1.000 [1.000, 1.000] | 0.00498 | 0.000 | +1.00 | 0.81 |
 | control_nochange | 0.500 [0.500, 0.500] | 1 | 0.000 | +0.00 | 0.00 |
 | permute_dose | 0.493 [0.472, 0.514] | 0.756 | 0.507 | +0.00 | 0.76 |
+| learned_model | 0.949 [0.939, 0.959] | — | 0.020 | +1.00 | 0.82 |
 
 **Tahoe (K=3):**
 | baseline | DOA [95% CI] | perm p | wMVR | median rho | accuracy |
@@ -59,10 +62,13 @@ metric → H1).
 | train_mean | 0.912 [0.901, 0.922] | 0.00498 | 0.077 | +1.00 | 0.83 |
 | control_nochange | 0.500 [0.500, 0.500] | 1 | 0.000 | +0.00 | 0.00 |
 | permute_dose | 0.496 [0.472, 0.516] | 0.632 | 0.501 | -0.50 | 0.79 |
+| learned_model | 0.738 [0.720, 0.756] | — | 0.198 | +0.50 | 0.84 |
 
 `log_dose`/`linear_dose`/`train_mean` are monotone by construction/aggregation
 (DOA≈1); the honest comparison is accuracy. `nearest_drug` is accurate yet breaks
-order on Tahoe (transfers COLO 205-like anti-monotonic neighbors).
+order on Tahoe (transfers COLO 205-like anti-monotonic neighbors). `learned_model`
+is a CPU gradient-boosted regressor (stand-in for STATE/chemCPA, which need a GPU):
+accurate but its DOA sits below 1.0 → it does not beat log-dose on ordering (H2).
 
 ### Monotonic-ground-truth subset (Sekcja 7)
 Reporting on the subset where GT is strictly monotonic

@@ -17,7 +17,7 @@ help:
 	@echo "  orthogonality H1: wMVR vs accuracy                                 (scripts/07)"
 	@echo "  cells        OPTIONAL real-cell E-distance validation (Tahoe)      (scripts/10)"
 	@echo "  figures      consolidate -> results/REPORT.md + figures            (scripts/13)"
-	@echo "  models       [GPU] STATE / chemCPA / CPA (not implemented)         (scripts/05)"
+	@echo "  models       learned model (CPU) + STATE/chemCPA note (GPU)        (scripts/05)"
 	@echo "  all          full CPU pipeline end-to-end"
 
 # ---- Stage 0: environment ----
@@ -60,10 +60,11 @@ cells:                    # OPTIONAL: validate E-distance on real Tahoe cells (5
 figures:                  # consolidate results -> REPORT.md + cross-dataset figure
 	$(PY) scripts/13_compare_datasets.py --config $(CONFIG)
 
-models:                   # [Stage 7, GPU] STATE / chemCPA / CPA — not yet implemented
-	@echo "DL models need a GPU; not implemented (see README). Skipping."
+models:                   # learned model (CPU) -> merges into main_table; STATE/chemCPA need GPU
+	$(PY) scripts/05_run_models.py --config $(CONFIG) --dataset both
+	@echo "STATE/chemCPA/CPA need a GPU; adapters stubbed in domo/models.py."
 
-all: setup test data pseudobulk baselines confounder orthogonality figures
+all: setup test data pseudobulk baselines models confounder orthogonality figures
 
 clean:
 	rm -rf results/figures/*.png results/figures/*.pdf results/logs/*
