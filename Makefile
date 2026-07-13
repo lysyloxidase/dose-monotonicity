@@ -64,6 +64,7 @@ models:                   # CPU baseline model + a real neural net (Apple MPS); 
 	$(PY) scripts/05_run_models.py --config $(CONFIG) --dataset both
 	$(PY) scripts/15_torch_model.py --config $(CONFIG)      # MoA net (needs torch, MPS/CUDA/CPU)
 	$(PY) scripts/16_torch_model_v2.py --config $(CONFIG)   # ECFP4+residual, 5-fold LODO (needs torch+rdkit)
+	$(PY) scripts/17_torch_multidose.py --config $(CONFIG)  # multi-dose heads: over-smoothing is intrinsic
 	@echo "Named virtual-cell models (STATE/chemCPA/CPA) need a CUDA GPU; adapters in domo/models.py."
 
 all: setup test data pseudobulk baselines models confounder orthogonality figures
