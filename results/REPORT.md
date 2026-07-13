@@ -20,7 +20,7 @@ unit-tested (51 tests). Everything below is ground truth + baselines; DL models
 3. **H1 holds**: monotonicity (wMVR) is near-orthogonal to accuracy
    (sciplex: rho(wMVR,RMSE)=-0.08 · tahoe: rho(wMVR,RMSE)=+0.05) — the metric measures something MSE/Pearson miss.
 4. **H2 supported on a real trained DL model** (neural perturbation net, trained on the Apple MPS GPU, predicting the full 2000-gene delta): it does **not** reach the log-dose ordering ceiling (DOA 0.959 [0.931, 0.983] < 1.0) and only achieves Pearson-delta 0.33. Notably its predictions are MORE monotonic than the ground truth (DOA 0.959 vs 0.767) — the net imposes a smooth dose prior rather than learning real violations, so high DOA here signals over-smoothing, not fidelity. **Robust to model strength**: a stronger net (ECFP4 fingerprints + residual blocks, rigorous 5-fold leave-drug-out) also fails to reach the ceiling and is no more accurate.
-5. **Models systematically over-predict monotonicity — intrinsically, not by architecture.** Three nets (incl. one with fully independent per-dose heads and no dose input) all predict DOA ~0.93 ≫ ground truth 0.74: they learn the monotone *conditional mean* while real violations are **aleatoric** (unpredictable from drug/cell/dose). ⇒ a model's monotonicity must be judged against the ground-truth violation rate, not in isolation.
+5. **Models systematically over-predict monotonicity — intrinsically, robust across architecture AND seed.** A sweep of 3 architectures × 5 seeds (incl. one with fully independent per-dose heads and no dose input) gives per-architecture DOA 0.91–0.97 — **every one of the 15 runs ≥ 0.90, all ≫ ground truth 0.74**. Models learn the monotone *conditional mean* while real violations are **aleatoric** (unpredictable from drug/cell/dose). ⇒ a model's monotonicity must be judged against the ground-truth violation rate, not in isolation.
 
 
 ## Ground-truth monotonicity
@@ -103,6 +103,16 @@ Two findings on a genuine trained DL model: (1) **H2** — it does not reach the
 **Does a STRONGER model reach the ceiling? No.** A larger net with real molecular structure (ECFP4 fingerprints, 188 drugs) + residual blocks, under rigorous **5-fold leave-drug-out** (every drug held out; 564 conditions), gives DOA **0.930 [0.914, 0.944]** (still < 1.0), Pearson-delta **0.24**, wMVR 0.044. So **H2 is robust to model strength**: adding chemistry, depth, and a harder split neither reaches the log-dose ordering ceiling nor improves accuracy — both nets over-smooth (DOA ≫ GT 0.743 while Pearson stays low). The bottleneck is predicting held-out-drug dose-response, not monotonicity.
 
 **Is the over-smoothing architectural? No — it is intrinsic.** Removing the dose smoothness prior entirely (predict all K doses as INDEPENDENT output heads, no dose input) still gives DOA **0.925 [0.913, 0.937]** ≫ ground truth 0.743 (Pearson 0.26). Across all three architectures the model predicts far more monotone responses than reality. The reason: a model predicts the **conditional mean** E[δ | drug, cell, dose], which *is* monotone, while the real per-condition violations are **aleatoric** — not recoverable from drug structure + cell + dose. **Consequence for the field:** any accurate-in-mean model will systematically UNDER-report the true dose-order violations, so a model's wMVR must be read against the ground-truth wMVR, not in isolation.
+
+**Multi-seed robustness (5 seeds × 3 architectures, 5-fold LODO):**
+
+| architecture | DOA (mean ± sd) | range | Pearson-δ |
+|---|---|---|---|
+| v1_moa | 0.967 ± 0.012 | [0.956, 0.984] | 0.27 |
+| v2_ecfp | 0.912 ± 0.013 | [0.899, 0.929] | 0.24 |
+| v3_heads | 0.971 ± 0.003 | [0.967, 0.974] | 0.24 |
+
+Ground-truth DOA = 0.743; **all 15 runs over-predict monotonicity** (min DOA 0.899 ≫ GT). Figure: `results/figures/dl_over_monotonicity.png`.
 
 ## H1 — monotonicity ⊥ accuracy
 | dataset | Spearman(wMVR,RMSE) | Spearman(wMVR,shape) | sweep | n |

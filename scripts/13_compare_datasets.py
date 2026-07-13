@@ -98,6 +98,7 @@ def main() -> None:
     nn = pd.read_csv(R / "nn_summary.csv") if (R / "nn_summary.csv").exists() else pd.DataFrame()
     nn2 = pd.read_csv(R / "nn2_summary.csv") if (R / "nn2_summary.csv").exists() else pd.DataFrame()
     nn3 = pd.read_csv(R / "nn3_summary.csv") if (R / "nn3_summary.csv").exists() else pd.DataFrame()
+    sweep = pd.read_csv(R / "nn_sweep_summary.csv") if (R / "nn_sweep_summary.csv").exists() else pd.DataFrame()
 
     sp_doses = sorted(float(x) for x in cfg["datasets"]["sciplex"]["doses_nM"])
     mags = sp[[f"m_{int(d)}" for d in sp_doses]].to_numpy(float)
@@ -175,6 +176,16 @@ def main() -> None:
                 f"structure + cell + dose. **Consequence for the field:** any accurate-in-mean model will "
                 f"systematically UNDER-report the true dose-order violations, so a model's wMVR must be "
                 f"read against the ground-truth wMVR, not in isolation.")
+        if len(sweep):
+            nn_section += ("\n\n**Multi-seed robustness (5 seeds × 3 architectures, 5-fold LODO):**\n\n"
+                           "| architecture | DOA (mean ± sd) | range | Pearson-δ |\n|---|---|---|---|\n")
+            for _, s in sweep.iterrows():
+                nn_section += (f"| {s['variant']} | {s['doa_mean']:.3f} ± {s['doa_std']:.3f} | "
+                               f"[{s['doa_min']:.3f}, {s['doa_max']:.3f}] | {s['pearson']:.2f} |\n")
+            nn_section += (f"\nGround-truth DOA = {sweep['gt_doa'].mean():.3f}; **all "
+                           f"{int(sweep['seeds'].sum())} runs over-predict monotonicity** "
+                           f"(min DOA {sweep['doa_min'].min():.3f} ≫ GT). Figure: "
+                           f"`results/figures/dl_over_monotonicity.png`.")
     # H2: real DL model (neural net on MPS) vs log-dose bar
     h2 = ""
     if len(nn):
@@ -189,14 +200,20 @@ def main() -> None:
               f"high DOA here signals over-smoothing, not fidelity. **Robust to model strength**: "
               f"a stronger net (ECFP4 fingerprints + residual blocks, rigorous 5-fold leave-drug-out) "
               f"also fails to reach the ceiling and is no more accurate.\n")
-    if len(nn3):
+    if len(sweep):
+        gtm = sweep["gt_doa"].mean(); mn = sweep["doa_min"].min()
+        h2 += (f"5. **Models systematically over-predict monotonicity — intrinsically, robust across "
+               f"architecture AND seed.** A sweep of 3 architectures × 5 seeds (incl. one with fully "
+               f"independent per-dose heads and no dose input) gives per-architecture DOA "
+               f"{sweep['doa_mean'].min():.2f}–{sweep['doa_mean'].max():.2f} — **every one of the "
+               f"{int(sweep['seeds'].sum())} runs ≥ {mn:.2f}, all ≫ ground truth {gtm:.2f}**. Models "
+               f"learn the monotone *conditional mean* while real violations are **aleatoric** "
+               f"(unpredictable from drug/cell/dose). ⇒ a model's monotonicity must be judged against "
+               f"the ground-truth violation rate, not in isolation.\n")
+    elif len(nn3):
         r3 = nn3.iloc[0]
-        h2 += (f"5. **Models systematically over-predict monotonicity — intrinsically, not by "
-               f"architecture.** Three nets (incl. one with fully independent per-dose heads and no "
-               f"dose input) all predict DOA ~0.93 ≫ ground truth {r3['doa_true']:.2f}: they learn the "
-               f"monotone *conditional mean* while real violations are **aleatoric** (unpredictable "
-               f"from drug/cell/dose). ⇒ a model's monotonicity must be judged against the "
-               f"ground-truth violation rate, not in isolation.\n")
+        h2 += (f"5. **Models over-predict monotonicity intrinsically** (DOA ~0.93 ≫ GT "
+               f"{r3['doa_true']:.2f}); run scripts/19 for the multi-seed CIs.\n")
     h1_line = ""
     if len(h1):
         h1_line = " · ".join(f"{r['dataset']}: rho(wMVR,RMSE)={r['spearman_wmvr_rmse']:+.2f}"

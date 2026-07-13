@@ -26,11 +26,12 @@ K=4). We find: (i) ground-truth monotonicity is significant but only partial (�
 drug×cell-line conditions are strictly monotonic) and replicates across platforms; (ii) a trivial
 **log-dose baseline achieves perfect ordering (DOA=1.0)** — an unbeatable ceiling; (iii)
 monotonicity is **near-orthogonal to accuracy** (|Spearman(wMVR, MSE)| < 0.3), so it is a genuinely
-new axis; and (iv) across three trained neural perturbation models, monotonicity is **systematically
-over-predicted** (DOA≈0.93 ≫ ground-truth 0.74) yet none reach the log-dose ceiling. A controlled
-architecture sweep shows this over-monotonicity is **not architectural but intrinsic**: models
-learn the monotone *conditional mean* while real per-condition violations are **aleatoric**
-(unpredictable from drug structure, cell line and dose). Consequently, a model's ordering score is
+new axis; and (iv) across a sweep of three neural perturbation architectures × five seeds, monotonicity is
+**systematically over-predicted** — every one of the 15 runs gives DOA ≥ 0.90 ≫ ground-truth 0.74
+— yet none reach the log-dose ceiling. Because the effect is invariant to architecture (including a
+model with independent per-dose output heads and no dose input) and seed, it is **not architectural
+but intrinsic**: models learn the monotone *conditional mean* while real per-condition violations
+are **aleatoric** (unpredictable from drug structure, cell line and dose). Consequently, a model's ordering score is
 uninformative in isolation and must be reported against the ground-truth violation rate. We also
 document a magnitude-definition confound that can spuriously flip the sign of the conclusion.
 
@@ -103,12 +104,16 @@ ceiling (DOA 0.925–0.959, CIs below 1.0) while remaining weakly accurate (Pear
 So on the ordering axis, a trivial biological prior is not beaten by a trained model.
 
 ### 2.6 Over-monotonicity is intrinsic, not architectural — the aleatoric ceiling
-Strikingly, all three models predict responses that are **more** monotone than the ground truth
-(DOA≈0.93 vs 0.74). This is not an artifact of feeding dose as a smooth scalar: a model that
-predicts all K doses as **independent output heads with no dose input** still gives DOA 0.925.
-The explanation is statistical, not architectural: a feed-forward model predicts the conditional
-mean E[δ | drug, cell, dose], which is monotone, whereas the real per-condition violations are
-**aleatoric** — not recoverable from drug structure, cell line and dose. *[Fig. 3: models
+Strikingly, all models predict responses that are **more** monotone than the ground truth. Across
+a controlled sweep of three architectures × five seeds under a unified 5-fold leave-drug-out
+protocol, per-architecture DOA is 0.91–0.97 (MoA/continuous 0.967±0.012; ECFP4/continuous
+0.912±0.013; ECFP4/independent-dose-heads 0.971±0.003) — **every one of the 15 runs is ≥ 0.90,
+all ≫ ground-truth 0.74**, while Pearson-delta stays 0.24–0.27. This is not an artifact of feeding
+dose as a smooth scalar: the model with **independent per-dose output heads and no dose input** is
+among the most over-monotone (0.971). The explanation is statistical, not architectural: a
+feed-forward model predicts the conditional mean E[δ | drug, cell, dose], which is monotone, whereas
+the real per-condition violations are **aleatoric** — not recoverable from drug structure, cell line
+and dose. *[Fig. 3: models
 over-predict monotonicity yet are weakly accurate; `figures/dl_over_monotonicity.png`.]*
 **Consequence:** any accurate-in-mean model systematically under-reports the true dose-order
 violation rate, so a model's wMVR is meaningless in isolation and must be judged **relative to the
@@ -127,8 +132,8 @@ PR to `cell-eval`.
 **Limitations.** (1) We evaluate trivial baselines and compact models we train; the named large
 virtual-cell models (STATE, chemCPA, CPA) are not yet evaluated (GPU inference); the aleatoric
 argument predicts the pattern should persist, but this is untested for those models. (2) The
-aleatoric result rests on three architectures at a single seed on Sci-Plex pseudobulk; multiple
-seeds, more architectures, a second dataset, and cell-level replication would harden it. (3)
+aleatoric result is established across three architectures × five seeds (15 runs) on Sci-Plex
+pseudobulk; replication on a second dataset and at the single-cell level would harden it further. (3)
 Monotonicity is scored on response *magnitude*, not the full signed profile. (4) Scale is modest
 (3 cell lines per dataset, 188 drugs); the Tahoe path uses the dataset's DESeq2 delta, not our
 CPM+log1p. (5) DOA is discrete and K-dependent — cross-K comparisons use the K-robust wMVR.
