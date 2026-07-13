@@ -60,6 +60,9 @@ cells:                    # OPTIONAL: validate E-distance on real Tahoe cells (5
 figures:                  # consolidate results -> REPORT.md + cross-dataset figure
 	$(PY) scripts/13_compare_datasets.py --config $(CONFIG)
 
+paper:                    # headline DL figure for the preprint (results/PREPRINT.md)
+	$(PY) scripts/18_paper_figure.py
+
 models:                   # CPU baseline model + a real neural net (Apple MPS); STATE/chemCPA need CUDA
 	$(PY) scripts/05_run_models.py --config $(CONFIG) --dataset both
 	$(PY) scripts/15_torch_model.py --config $(CONFIG)      # MoA net (needs torch, MPS/CUDA/CPU)
