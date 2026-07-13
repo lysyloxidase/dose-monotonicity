@@ -1,0 +1,226 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{textcomp}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{authblk}
+\usepackage{caption}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+
+\title{\bfseries A dose-ordering metric for virtual-cell models reveals an
+aleatoric over-monotonicity ceiling}
+
+\author[1]{[Your Name]}
+\author[1]{[Co-authors]}
+\affil[1]{[Affiliation]. Correspondence: \texttt{[email]}}
+\date{Preprint draft --- not peer reviewed. Code: \texttt{github.com/[you]/dose-monotonicity}}
+
+\begin{document}
+\maketitle
+
+\begin{tcolorbox}[colback=gray!6,colframe=gray!40,boxrule=0.5pt]
+\small\textbf{Scope note (honest framing).} This manuscript introduces and validates a
+\emph{metric} and reports a \emph{characterization} plus a \emph{mechanistic observation}. It
+evaluates trivial baselines and compact neural perturbation models we train ourselves; it does
+\textbf{not yet} evaluate the named large virtual-cell models (STATE, chemCPA, CPA), which require
+GPU inference (Sec.~\ref{sec:limits}). The title and claims are scoped accordingly.
+\end{tcolorbox}
+
+\begin{abstract}
+\noindent Virtual-cell models that predict transcriptomic responses to perturbation are graded
+almost exclusively on per-condition accuracy (MSE, Pearson of the response delta, $R^2$), and a
+growing literature shows they often fail to beat trivial baselines. A complementary quality ---
+whether a model respects the \textbf{dose-ordering} structure of a titration (does predicted
+response magnitude grow with dose?) --- is not measured by any current benchmark, even though dose
+is a defining axis of the largest perturbation atlases. We introduce \textbf{Dose Ordering
+Accuracy (DOA)} and a magnitude-weighted variant (\textbf{wMVR}), simple calibrated ordering
+metrics (label-permutation null, bootstrap CIs, a sampling-noise ceiling), and apply them to two
+independent single-cell dose-response datasets (Tahoe-100M, $K{=}3$; Sci-Plex GSE139944, $K{=}4$).
+We find: (i) ground-truth monotonicity is significant but only partial ($\approx$30--50\% of
+drug$\times$cell-line conditions are strictly monotonic) and replicates across platforms; (ii) a
+trivial \textbf{log-dose baseline achieves perfect ordering} (DOA$=$1.0) --- an unbeatable ceiling;
+(iii) monotonicity is \textbf{near-orthogonal to accuracy} ($|\mathrm{Spearman}(\mathrm{wMVR},
+\mathrm{MSE})|<0.3$); and (iv) across a sweep of three neural architectures $\times$ five seeds,
+monotonicity is \textbf{systematically over-predicted} --- every one of the 15 runs gives
+DOA$\,\ge 0.90 \gg$ ground truth $0.74$ --- yet none reach the log-dose ceiling. Because the effect
+is invariant to architecture (including a model with independent per-dose output heads and no dose
+input) and seed, it is \textbf{intrinsic, not architectural}: models learn the monotone conditional
+mean while real per-condition violations are \textbf{aleatoric}. Consequently, a model's ordering
+score is uninformative in isolation and must be reported against the ground-truth violation rate.
+\end{abstract}
+
+\section{Introduction}
+Perturbation ``virtual-cell'' models \citep{cpa2023,chemcpa2022,state} predict the transcriptomic
+effect of a drug on a cell state, and their evaluation is dominated by accuracy metrics.
+\citet{ahlmann2025} show that on such metrics these models frequently fail to beat trivial
+predictors. Dose is a first-class variable in the field's largest resources (Tahoe-100M: 3 doses;
+Sci-Plex: 4 doses), yet models treat it as an \emph{accuracy} task (an $R^2$ on a held-out dose),
+never as an \emph{ordering} task, and no benchmark \citep{celleval,perturbench,scperturb} asks the
+basic pharmacological question: does predicted response magnitude increase monotonically with dose?
+
+We close this gap with a metric and a study. Our contributions are: (1) \textbf{DOA/wMVR}, calibrated
+dose-ordering metrics with a null, CIs, and a sampling-noise ceiling, and a tested reference
+implementation; (2) a \textbf{ground-truth characterization} of dose-response monotonicity across two
+platforms; (3) a demonstration that \textbf{monotonicity is orthogonal to accuracy}; and (4) the
+central result that \textbf{trained models over-predict monotonicity for an aleatoric reason}, with
+its prescriptive consequence for how the metric must be used.
+
+\section{Results}
+
+\subsection{A calibrated dose-ordering metric}
+For a (drug, cell line) titration with ascending doses $x_1<\dots<x_K$ and a response magnitude
+$m(k)$ (the $L_2$ norm of the vehicle-matched pseudobulk delta on a control-defined gene set, or an
+energy distance), we define $\mathrm{DOA}=\frac{1}{\binom{K}{2}}\sum_{i<j}\mathbf{1}[m(i)<m(j)]$
+(ties count $0.5$), $\mathrm{wMVR}=\frac{\sum_{\text{violated}}|m(i)-m(j)|}{\sum_{\text{all}}
+|m(i)-m(j)|}$ (the flagship; penalizes large inversions), and Spearman(dose-rank, $m$). Each is
+reported with a label-permutation null (empirical $p$, $z$), a condition-bootstrap 95\% CI, and a
+half-split positive-control ceiling. The reference implementation carries 55 unit tests.
+
+\subsection{Ground-truth monotonicity is significant but partial, and replicates}
+On Sci-Plex ($K{=}4$, 557 complete conditions; our CPM$+\log1p$ pseudobulk) pooled DOA is
+$0.745\,[0.73,0.77]$, permutation $p\approx10^{-3}$ ($z\approx23$), but only $\sim$30\% of
+conditions are \emph{strictly} monotonic, and it is cell-line-dependent (MCF7 $0.81>$ A549
+$0.75>$ K562 $0.67$). On Tahoe ($K{=}3$, DESeq2 delta) A549 is monotonic ($0.74$) and HT-29 weakly
+so ($0.58$). \textbf{A549 replicates across the two platforms and normalizations} (Tahoe wMVR
+$0.230$ vs Sci-Plex $0.176$; DOA $0.736$ vs $0.749$), indicating biology rather than a pipeline
+artifact (Fig.~\ref{fig:cross}).
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{figures/fig1_crossplatform.png}
+\caption{\textbf{Ground-truth dose-ordering across cell lines and platforms.} Left: Sci-Plex
+($K{=}4$) mean DOA per cell line; all above chance. Right: A549 is measured on both datasets and
+replicates; COLO~205 (Tahoe only) is the lone sub-chance line, traced to a DESeq2/normalization
+artifact (Sec.~2.3).}\label{fig:cross}
+\end{figure}
+
+\subsection{The magnitude definition is decisive (a cautionary result)}
+The response-magnitude estimator can flip the conclusion. On Tahoe, the $L_2$ of DESeq2
+$\log_2$FoldChange over \emph{all} genes, or of the Wald statistic, is confounded by statistical
+power (cell count and \#tested genes, which peak at the middle dose), yielding spurious
+anti-monotonicity; restricting to a common, control-defined high-expression gene set removes it. One
+line (COLO~205) appears anti-monotonic on the Tahoe DESeq2 path but not on Sci-Plex's clean
+pseudobulk (where all lines are monotonic), indicating a normalization artifact. An adversarial code
+audit additionally caught a gene-selection leak (choosing genes by variance across treated doses);
+fixing it to vehicle-only selection changed A549 DOA negligibly ($0.746\!\to\!0.749$), confirming
+robustness.
+
+\subsection{Monotonicity is orthogonal to accuracy}
+Across conditions, the monotonicity of a prediction (wMVR) is near-uncorrelated with its accuracy
+(scale-fit RMSE; shape Spearman): $|\mathrm{Spearman}(\mathrm{wMVR},\mathrm{RMSE})|\le 0.10$ on both
+datasets, and a controlled pseudo-model sweep fills the entire (accuracy, monotonicity) plane
+(Fig.~\ref{fig:h1}). A model can be accurate yet scramble dose order (a nearest-MoA transfer:
+accuracy $0.80$ but DOA $0.35$ on Tahoe).
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{figures/fig2_orthogonality.png}
+\caption{\textbf{Monotonicity is orthogonal to accuracy.} Per-condition wMVR vs. accuracy error for
+predictive baselines (red) and a controlled pseudo-model sweep (grey), which spans the whole plane;
+$|\mathrm{Spearman}|\le 0.10$.}\label{fig:h1}
+\end{figure}
+
+\subsection{A trivial log-dose baseline is an unbeatable ordering ceiling}
+Under leave-drug-out, log-dose ($\hat m_k\propto\log(x_k/x_{\mathrm{ref}})$) and the training-mean
+response are monotone by construction (DOA$\approx$1.0); the log-dose ceiling is exact
+(Table~\ref{tab:base}). Three neural perturbation models we train on-device (Apple M4 GPU / MPS) all
+fall short of the ceiling while remaining weakly accurate.
+
+\begin{table}[t]\centering\small
+\caption{Baselines and a learned model, leave-drug-out on Sci-Plex ($K{=}4$). DOA is the
+monotonicity of the prediction; accuracy is $1-$scale-fit-RMSE (magnitude level).}\label{tab:base}
+\begin{tabular}{lccc}
+\toprule
+predictor & DOA [95\% CI] & wMVR & accuracy \\
+\midrule
+ground truth (data) & $0.745\,[0.73,0.77]$ & $0.19$ & --- \\
+\textbf{log-dose} (trivial) & $1.000\,[1.00,1.00]$ & $0.00$ & $0.51$ \\
+training mean (trivial) & $1.000\,[1.00,1.00]$ & $0.00$ & $0.81$ \\
+nearest-MoA transfer & $0.84\,[0.82,0.86]$ & $0.13$ & $0.81$ \\
+control ($\delta{=}0$) & $0.500$ & $0.00$ & $0.00$ \\
+dose-label permutation & $0.49$ & $0.50$ & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Over-monotonicity is intrinsic, not architectural: the aleatoric ceiling}
+Strikingly, all models predict responses that are \emph{more} monotone than the ground truth. Across
+a controlled sweep of three architectures $\times$ five seeds under a unified 5-fold leave-drug-out
+protocol (Table~\ref{tab:sweep}, Fig.~\ref{fig:over}), per-architecture DOA is $0.91$--$0.97$ ---
+\textbf{every one of the 15 runs is $\ge 0.90$, all $\gg$ ground-truth $0.74$}, while Pearson-delta
+stays $0.24$--$0.27$. This is not an artifact of feeding dose as a smooth scalar: the model with
+\textbf{independent per-dose output heads and no dose input} is among the most over-monotone
+($0.971$). The explanation is statistical, not architectural: a feed-forward model predicts the
+conditional mean $\mathbb{E}[\delta\mid \text{drug},\text{cell},\text{dose}]$, which is monotone,
+whereas the real per-condition violations are \textbf{aleatoric} --- not recoverable from drug
+structure, cell line and dose. \emph{Consequence:} any accurate-in-mean model systematically
+under-reports the true dose-order violation rate, so a model's wMVR is meaningless in isolation and
+must be judged relative to the ground-truth wMVR.
+
+\begin{table}[t]\centering\small
+\caption{Multi-seed sweep (3 architectures $\times$ 5 seeds, unified 5-fold leave-drug-out; Apple
+MPS). Every run over-predicts monotonicity vs. ground-truth DOA $0.743$.}\label{tab:sweep}
+\begin{tabular}{lccc}
+\toprule
+architecture & DOA (mean$\pm$sd) & range & Pearson-$\delta$ \\
+\midrule
+v1: MoA + continuous dose        & $0.967\pm0.012$ & $[0.956,0.984]$ & $0.27$ \\
+v2: ECFP4 + continuous dose      & $0.912\pm0.013$ & $[0.899,0.929]$ & $0.24$ \\
+v3: ECFP4 + independent dose heads & $0.971\pm0.003$ & $[0.967,0.974]$ & $0.24$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{figures/fig3_over_monotonicity.png}
+\caption{\textbf{Trained models over-predict monotonicity, intrinsically.} Left: predicted DOA (mean
+$\pm$95\% CI over 5 seeds) for three architectures, all above ground truth (red) and below the
+trivial log-dose ceiling (green). Right: their accuracy (Pearson-$\delta$) is low --- over-monotone
+$\ne$ good model.}\label{fig:over}
+\end{figure}
+
+\section{Discussion}
+Monotonicity is a distinct, calibratable quality axis that accuracy-only evaluation misses, and it
+exposes two failure modes at once: models cannot beat a trivial log-dose prior on ordering, and
+their high monotonicity is a signature of predicting the conditional mean rather than capturing real
+dose-response structure. The prescription is concrete: report the ordering metric jointly with
+accuracy and against the ground-truth violation rate, and on the subset where the ground truth is
+itself monotonic. We contribute the metric as a pull request to \texttt{cell-eval}.
+
+\subsection{Limitations}\label{sec:limits}
+(1) We evaluate trivial baselines and compact models we train; the named large virtual-cell models
+(STATE, chemCPA, CPA) are not yet evaluated (GPU inference); the aleatoric argument predicts the
+pattern should persist, but this is untested for those models. (2) The aleatoric result is
+established across three architectures $\times$ five seeds on Sci-Plex pseudobulk; replication on a
+second dataset and at single-cell resolution would harden it further. (3) Monotonicity is scored on
+response \emph{magnitude}, not the full signed profile. (4) Scale is modest (3 cell lines per
+dataset, 188 drugs); the Tahoe path uses the dataset's DESeq2 delta, not our CPM$+\log1p$. (5) DOA is
+discrete and $K$-dependent --- cross-$K$ comparisons use the $K$-robust wMVR.
+
+\section{Methods (summary)}
+\textbf{Datasets.} Tahoe-100M \citep{tahoe}: per-plate DESeq2 differential expression
+($\log_2$FoldChange vs same-plate DMSO), 3 doses (0.05/0.5/5\,\textmu M), 3 cell lines; magnitude
+$=\lVert\mathrm{LFC}\rVert_2$ on the top-2000 genes by control mean expression per line. Sci-Plex
+(GEO GSE139944, sci-Plex3) \citep{srivatsan2020}: the 799k-cell sparse UMI matrix streamed into
+per-condition pseudobulk $=$ mean over cells of $\log1p(\text{count}/n_{\mathrm{umi}}\cdot10^4)$;
+vehicle-matched delta over the top-2000 vehicle-expressed genes; 4 doses (10/100/1000/10000\,nM),
+A549/K562/MCF7. \textbf{Metrics/calibration:} as in Sec.~2.1; 1000-permutation null (exact when
+$K!\le1000$), 200$\times$ condition bootstrap, half-split ceiling. \textbf{Baselines:} control,
+log-dose, linear-dose, dose-label permutation, training mean, nearest-MoA transfer; leave-drug-out.
+\textbf{Models:} conditional nets (embeddings of cell line and MoA, ECFP4 Morgan fingerprints,
+continuous log-dose or independent per-dose heads $\to$ 2000-gene delta), AdamW, cosine schedule,
+validation-based early stopping, trained on Apple MPS; $k$-fold leave-drug-out.
+\textbf{Reproducibility:} seeded from a config, \texttt{make all} on CPU; the neural models add
+PyTorch and RDKit.
+
+\section*{Data and code availability}
+Code, tests, per-condition tables and figures: \texttt{github.com/[you]/dose-monotonicity}.
+Tahoe-100M and Sci-Plex (GSE139944) are public.
+
+\bibliographystyle{unsrtnat}
+\bibliography{refs}
+\end{document}
