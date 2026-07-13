@@ -94,7 +94,13 @@ results/     REPORT.md, main_table.csv, *_gt_monotonicity.csv, DATA_NOTES.md, fi
   ([results/main_table.csv](results/main_table.csv)). log-dose & train-mean are
   trivially monotonic (DOA ≈ 1) — the bar for any model.
 - [x] **H1** — monotonicity is near-orthogonal to accuracy (|Spearman| < 0.3).
-- [ ] **Stage 7 (optional, GPU)** — DL models (STATE / chemCPA / CPA).
+- [x] **Stage 7 (DL)** — a real neural perturbation net trained on the **Apple M4
+  GPU (MPS)** predicts the full 2000-gene delta; **H2** holds (DOA 0.959 < the
+  log-dose ceiling; Pearson-delta 0.33) and it is *more* monotonic than reality
+  (over-smoothing). Named CUDA models (STATE/chemCPA/CPA) plug into the same
+  harness (`domo/models.py`).
+- [x] Audited: a 5-lens adversarial review caught + fixed a real HVG data leak
+  (impact negligible: A549 DOA 0.746→0.749).
 
 Full write-up: [results/REPORT.md](results/REPORT.md). Reproduce the CPU pipeline
 with `make all` (Sci-Plex needs no HF token; Tahoe cell-level does).

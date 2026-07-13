@@ -124,6 +124,20 @@ def main() -> None:
     # (top by baseMean = control-like mean expression).
     hvg_by_ct = {ct: np.sort(np.argpartition(pb[veh_id[ct]], -n_hvg)[-n_hvg:]) for ct in veh_id}
 
+    # global gene set (top-n_hvg by mean VEHICLE expression across cell lines, leak-free)
+    # + save the vehicle-matched delta matrix over it, as the target for the neural
+    # perturbation model (scripts/15_torch_model.py).
+    veh_ids_all = [veh_id[ct] for ct in veh_id]
+    global_hvg = np.sort(np.argpartition(pb[veh_ids_all].mean(0), -n_hvg)[-n_hvg:])
+    tr = cinfo[~cinfo.is_vehicle]
+    delta = np.vstack([pb[cid, global_hvg] - pb[veh_id[cinfo.loc[cid, "cell_type"]], global_hvg]
+                       for cid in tr.index]).astype(np.float32)
+    np.savez_compressed("data/processed/sciplex_delta.npz", delta=delta,
+                        cell_type=tr["cell_type"].to_numpy().astype(str),
+                        drug=tr["product_name"].to_numpy().astype(str),
+                        dose=tr["dose"].to_numpy(float), hvg=global_hvg)
+    log.info("saved delta matrix %s -> data/processed/sciplex_delta.npz", delta.shape)
+
     rows = []
     for (ct, drug), sub in cinfo[~cinfo.is_vehicle].groupby(["cell_type", "product_name"]):
         by_dose = sub.reset_index().set_index("dose")

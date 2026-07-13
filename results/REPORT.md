@@ -19,7 +19,7 @@ unit-tested (51 tests). Everything below is ground truth + baselines; DL models
    Tahoe DOA 0.912, inheriting COLO 205's anti-monotonicity) — a brutal bar.
 3. **H1 holds**: monotonicity (wMVR) is near-orthogonal to accuracy
    (sciplex: rho(wMVR,RMSE)=-0.08 · tahoe: rho(wMVR,RMSE)=+0.05) — the metric measures something MSE/Pearson miss.
-4. **H2 supported**: a learned gradient-boosted model is accurate (Sci-Plex acc 0.83, > log-dose's 0.51) yet does **not** beat the trivial log-dose baseline on ordering (DOA 0.951 [0.940, 0.960] < 1.0). It trades dose ordering for accuracy — the exact trap the benchmark exposes. (Full virtual-cell models STATE/chemCPA need a GPU.)
+4. **H2 supported on a real trained DL model** (neural perturbation net, trained on the Apple MPS GPU, predicting the full 2000-gene delta): it does **not** reach the log-dose ordering ceiling (DOA 0.959 [0.931, 0.983] < 1.0) and only achieves Pearson-delta 0.33. Notably its predictions are MORE monotonic than the ground truth (DOA 0.959 vs 0.767) — the net imposes a smooth dose prior rather than learning real violations, so high DOA here signals over-smoothing, not fidelity.
 
 
 ## Ground-truth monotonicity
@@ -83,6 +83,21 @@ Reporting on the subset where GT is strictly monotonic
 | train_mean | 1.000 | 1.000 | 0.83 |
 | nearest_drug | 0.844 | 0.883 | 0.82 |
 
+
+## Real neural model (trained on Apple GPU / MPS)
+A conditional perturbation net (MoA + cell-line embeddings + log-dose → full 2000-gene delta), trained with backprop on the Apple MPS GPU, leave-drug-out on Sci-Plex (111 held-out conditions):
+
+| metric | value |
+|---|---|
+| monotonicity DOA [95% CI] | 0.959 [0.931, 0.983] |
+| wMVR | 0.029 |
+| ground-truth DOA (same conditions) | 0.767 |
+| accuracy: Pearson-delta | 0.333 |
+| accuracy: delta-MSE | 0.0095 |
+| reaches log-dose ceiling (DOA=1)? | no (CI below 1.0) |
+| H1: Spearman(wMVR, delta-MSE) | -0.02 |
+
+Two findings on a genuine trained DL model: (1) **H2** — it does not reach the trivial log-dose ordering ceiling; (2) it is MORE monotonic than reality (DOA 0.959 > GT 0.767) while only weakly accurate (Pearson 0.33) — it imposes a smooth dose prior. So high DOA is NOT evidence of a good model, reinforcing why monotonicity must be read jointly with accuracy. This is the STATE/chemCPA-style test on an MPS-feasible network; the named GPU models plug into the same harness (`domo/models.py`).
 
 ## H1 — monotonicity ⊥ accuracy
 | dataset | Spearman(wMVR,RMSE) | Spearman(wMVR,shape) | sweep | n |

@@ -60,9 +60,10 @@ cells:                    # OPTIONAL: validate E-distance on real Tahoe cells (5
 figures:                  # consolidate results -> REPORT.md + cross-dataset figure
 	$(PY) scripts/13_compare_datasets.py --config $(CONFIG)
 
-models:                   # learned model (CPU) -> merges into main_table; STATE/chemCPA need GPU
+models:                   # CPU baseline model + a real neural net (Apple MPS); STATE/chemCPA need CUDA
 	$(PY) scripts/05_run_models.py --config $(CONFIG) --dataset both
-	@echo "STATE/chemCPA/CPA need a GPU; adapters stubbed in domo/models.py."
+	$(PY) scripts/15_torch_model.py --config $(CONFIG)   # needs torch (MPS/CUDA/CPU)
+	@echo "Named virtual-cell models (STATE/chemCPA/CPA) need a CUDA GPU; adapters in domo/models.py."
 
 all: setup test data pseudobulk baselines models confounder orthogonality figures
 

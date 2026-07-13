@@ -95,6 +95,7 @@ def main() -> None:
     mt = pd.read_csv(R / "main_table.csv") if (R / "main_table.csv").exists() else pd.DataFrame()
     pc = pd.read_csv(R / "baseline_per_condition.csv") if (R / "baseline_per_condition.csv").exists() else pd.DataFrame()
     h1 = pd.read_csv(R / "h1_summary.csv") if (R / "h1_summary.csv").exists() else pd.DataFrame()
+    nn = pd.read_csv(R / "nn_summary.csv") if (R / "nn_summary.csv").exists() else pd.DataFrame()
 
     sp_doses = sorted(float(x) for x in cfg["datasets"]["sciplex"]["doses_nM"])
     mags = sp[[f"m_{int(d)}" for d in sp_doses]].to_numpy(float)
@@ -125,15 +126,40 @@ def main() -> None:
     figp = R / "figures/cross_dataset_monotonicity.png"; fig.savefig(figp, dpi=130); plt.close(fig)
 
     sp_sub, sp_frac = (subset_tbl(pc, "sciplex") if len(pc) else ("_n/a_", float("nan")))
-    # H2: learned model vs log-dose bar
+    nn_section = "_run scripts/15_torch_model.py_"
+    if len(nn):
+        r = nn.iloc[0]
+        nn_section = (
+            f"A conditional perturbation net (MoA + cell-line embeddings + log-dose → full "
+            f"2000-gene delta), trained with backprop on the Apple {r['device'].upper()} GPU, "
+            f"leave-drug-out on Sci-Plex ({int(r['n'])} held-out conditions):\n\n"
+            f"| metric | value |\n|---|---|\n"
+            f"| monotonicity DOA [95% CI] | {r['doa']:.3f} [{r['doa_lo']:.3f}, {r['doa_hi']:.3f}] |\n"
+            f"| wMVR | {r['wmvr']:.3f} |\n"
+            f"| ground-truth DOA (same conditions) | {r['doa_true']:.3f} |\n"
+            f"| accuracy: Pearson-delta | {r['pearson_delta']:.3f} |\n"
+            f"| accuracy: delta-MSE | {r['delta_mse']:.4f} |\n"
+            f"| reaches log-dose ceiling (DOA=1)? | {'yes' if r['reaches_ceiling'] else 'no (CI below 1.0)'} |\n"
+            f"| H1: Spearman(wMVR, delta-MSE) | {r['h1_rho']:+.2f} |\n\n"
+            f"Two findings on a genuine trained DL model: (1) **H2** — it does not reach the "
+            f"trivial log-dose ordering ceiling; (2) it is MORE monotonic than reality "
+            f"(DOA {r['doa']:.3f} > GT {r['doa_true']:.3f}) while only weakly accurate "
+            f"(Pearson {r['pearson_delta']:.2f}) — it imposes a smooth dose prior. So high DOA "
+            f"is NOT evidence of a good model, reinforcing why monotonicity must be read jointly "
+            f"with accuracy. This is the STATE/chemCPA-style test on an MPS-feasible network; the "
+            f"named GPU models plug into the same harness (`domo/models.py`).")
+    # H2: real DL model (neural net on MPS) vs log-dose bar
     h2 = ""
-    if len(mt) and (mt["baseline"] == "learned_model").any():
-        lm = mt[(mt.baseline == "learned_model") & (mt.dataset == "sciplex")].iloc[0]
-        h2 = (f"4. **H2 supported**: a learned gradient-boosted model is accurate "
-              f"(Sci-Plex acc {lm['accuracy']:.2f}, > log-dose's 0.51) yet does **not** beat the "
-              f"trivial log-dose baseline on ordering (DOA {lm['DOA']:.3f} [{lm['DOA_lo']:.3f}, "
-              f"{lm['DOA_hi']:.3f}] < 1.0). It trades dose ordering for accuracy — the exact "
-              f"trap the benchmark exposes. (Full virtual-cell models STATE/chemCPA need a GPU.)\n")
+    if len(nn):
+        r = nn.iloc[0]
+        h2 = (f"4. **H2 supported on a real trained DL model** (neural perturbation net, "
+              f"trained on the Apple {r['device'].upper()} GPU, predicting the full 2000-gene "
+              f"delta): it does **not** reach the log-dose ordering ceiling "
+              f"(DOA {r['doa']:.3f} [{r['doa_lo']:.3f}, {r['doa_hi']:.3f}] < 1.0) and only "
+              f"achieves Pearson-delta {r['pearson_delta']:.2f}. Notably its predictions are "
+              f"MORE monotonic than the ground truth (DOA {r['doa']:.3f} vs {r['doa_true']:.3f}) "
+              f"— the net imposes a smooth dose prior rather than learning real violations, so "
+              f"high DOA here signals over-smoothing, not fidelity.\n")
     h1_line = ""
     if len(h1):
         h1_line = " · ".join(f"{r['dataset']}: rho(wMVR,RMSE)={r['spearman_wmvr_rmse']:+.2f}"
@@ -188,6 +214,9 @@ accurate but its DOA sits below 1.0 → it does not beat log-dose on ordering (H
 Reporting on the subset where GT is strictly monotonic
 (~{100*sp_frac:.0f}% of Sci-Plex conditions):
 {sp_sub}
+
+## Real neural model (trained on Apple GPU / MPS)
+{nn_section}
 
 ## H1 — monotonicity ⊥ accuracy
 {("| dataset | Spearman(wMVR,RMSE) | Spearman(wMVR,shape) | sweep | n |" + chr(10) + "|---|---|---|---|---|" + chr(10) + chr(10).join(f"| {r['dataset']} | {r['spearman_wmvr_rmse']:+.2f} | {r['spearman_wmvr_shape']:+.2f} | {r['sweep_spearman']:+.2f} | {int(r['n'])} |" for _, r in h1.iterrows())) if len(h1) else "_run scripts/07_"}
