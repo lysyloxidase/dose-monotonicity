@@ -69,9 +69,9 @@ def table(headers, rows):
 # ---- title / authors ----
 para("A dose-ordering metric for virtual-cell models reveals an aleatoric "
      "over-monotonicity ceiling", bold=True, size=16, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=4)
-para("[Your Name], [Co-authors] — [Affiliation]; correspondence: [email]",
+para("lysyloxidase — Independent researcher",
      align=WD_ALIGN_PARAGRAPH.CENTER, size=10, space_after=2)
-para("Preprint draft — not peer reviewed. Code: github.com/[you]/dose-monotonicity",
+para("Preprint draft — not peer reviewed. Code: github.com/lysyloxidase/dose-monotonicity",
      align=WD_ALIGN_PARAGRAPH.CENTER, italic=True, size=9, space_after=8)
 
 para("Scope note (honest framing). This manuscript introduces and validates a metric and reports "
@@ -250,7 +250,7 @@ para("Datasets. Tahoe-100M: per-plate DESeq2 differential expression (log2FoldCh
      "PyTorch and RDKit.")
 
 doc.add_heading("Data and code availability", level=1)
-para("Code, tests, per-condition tables and figures: github.com/[you]/dose-monotonicity. Tahoe-100M "
+para("Code, tests, per-condition tables and figures: github.com/lysyloxidase/dose-monotonicity. Tahoe-100M "
      "and Sci-Plex (GSE139944) are public.")
 
 doc.add_heading("Key references", level=1)

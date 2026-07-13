@@ -1,7 +1,7 @@
 # A dose-ordering metric for virtual-cell models reveals an aleatoric over-monotonicity ceiling
 
-**Authors:** [Your Name]¹, [co-authors]  ·  ¹[Affiliation]
-**Correspondence:** [email]  ·  **Code:** github.com/[you]/dose-monotonicity  ·  **Preprint draft — not peer reviewed.**
+**Author:** lysyloxidase — Independent researcher
+**Code:** github.com/lysyloxidase/dose-monotonicity  ·  **Preprint draft — not peer reviewed.**
 
 > Framing note (honest scope): this manuscript introduces and validates a *metric* and reports
 > a *characterization + a mechanistic observation*. It evaluates trivial baselines and compact
@@ -155,7 +155,7 @@ seeded from a config and runs via `make all` on CPU (Sci-Plex needs no credentia
 models add PyTorch (MPS/CUDA/CPU) and RDKit.
 
 ## Data and code availability
-Code, tests, per-condition tables, and figures: github.com/[you]/dose-monotonicity. Tahoe-100M and
+Code, tests, per-condition tables, and figures: github.com/lysyloxidase/dose-monotonicity. Tahoe-100M and
 Sci-Plex (GSE139944) are public. Intermediate result tables are in `results/`.
 
 ## Key references
