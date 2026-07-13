@@ -64,6 +64,19 @@ Sci-Plex: 4 doses), yet models treat it as an \emph{accuracy} task (an $R^2$ on 
 never as an \emph{ordering} task, and no benchmark \citep{celleval,perturbench,scperturb} asks the
 basic pharmacological question: does predicted response magnitude increase monotonically with dose?
 
+\paragraph{Related work.} Single-cell perturbation atlases --- genetic Perturb-seq
+\citep{dixit2016perturbseq,norman2019,replogle2022} and chemical screens (sci-Plex
+\citep{srivatsan2020}, Tahoe-100M \citep{tahoe}) --- have driven a wave of predictive models:
+latent/additive models (CPA \citep{cpa2023}, chemCPA \citep{chemcpa2022}, biolord
+\citep{piran2024biolord}), graph models (GEARS \citep{roohani2024gears}), and transformer
+foundation models (scGPT \citep{cui2024scgpt}, Geneformer \citep{theodoris2023geneformer}, STATE
+\citep{state}). These are graded with accuracy metrics and harmonized suites (scPerturb
+\citep{scperturb}, cell-eval \citep{celleval}, PerturBench \citep{perturbench}); none score dose
+ordering. Our energy-distance magnitude follows the energy statistics of \citet{szekely2013energy}
+as used by scPerturb; Tahoe deltas use DESeq2 \citep{love2014deseq2}; preprocessing follows scanpy
+\citep{wolf2018scanpy}; and drug structure uses ECFP4 \citep{rogers2010ecfp} resolved via PubChem
+\citep{kim2023pubchem} with RDKit \citep{rdkit}.
+
 We close this gap with a metric and a study. Our contributions are: (1) \textbf{DOA/wMVR}, calibrated
 dose-ordering metrics with a null, CIs, and a sampling-noise ceiling, and a tested reference
 implementation; (2) a \textbf{ground-truth characterization} of dose-response monotonicity across two

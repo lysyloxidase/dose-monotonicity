@@ -116,6 +116,15 @@ para("Perturbation virtual-cell models (CPA, chemCPA, STATE) predict the transcr
      "doses), yet models treat it as an accuracy task, never as an ordering task, and no benchmark "
      "(cell-eval, PerturBench, scPerturb) asks the basic pharmacological question: does predicted "
      "response magnitude increase monotonically with dose?")
+rich([("Related work. ", True),
+      ("Single-cell perturbation atlases — genetic Perturb-seq (Dixit 2016; Norman 2019; Replogle "
+       "2022) and chemical screens (sci-Plex; Tahoe-100M) — have driven a wave of predictive models: "
+       "latent/additive (CPA, chemCPA, biolord), graph (GEARS), and transformer foundation models "
+       "(scGPT, Geneformer, STATE). These are graded with accuracy metrics and harmonized suites "
+       "(scPerturb, cell-eval, PerturBench); none score dose ordering. Our energy-distance magnitude "
+       "follows the energy statistics of Székely & Rizzo as used by scPerturb; Tahoe deltas use "
+       "DESeq2; preprocessing follows scanpy; and drug structure uses ECFP4 resolved via PubChem "
+       "with RDKit.", False)])
 para("We close this gap with a metric and a study. Contributions: (1) DOA/wMVR, calibrated "
      "dose-ordering metrics with a null, CIs and a sampling-noise ceiling, plus a tested reference "
      "implementation; (2) a ground-truth characterization across two platforms; (3) a demonstration "
@@ -249,10 +258,23 @@ for ref in [
     "Ahlmann-Eltze, Huber & Anders. Deep-learning perturbation predictions vs. linear baselines. Nature Methods (2025).",
     "Srivatsan et al. Massively multiplex chemical transcriptomics at single-cell resolution (sci-Plex; GSE139944). Science 367:45–51 (2020).",
     "Tahoe Bio. Tahoe-100M single-cell perturbation atlas (2025).",
+    "Dixit et al. Perturb-Seq. Cell 167:1853–1866 (2016).",
+    "Norman et al. Genetic interaction manifolds. Science 365:786–793 (2019).",
+    "Replogle et al. Genome-scale Perturb-seq. Cell 185:2559–2575 (2022).",
     "Lotfollahi et al. Predicting cellular responses to complex perturbations (CPA). Mol. Syst. Biol. (2023).",
     "Hetzel et al. Predicting single-cell perturbation responses for unseen drugs (chemCPA). NeurIPS (2022).",
+    "Roohani, Huang & Leskovec. GEARS. Nature Biotechnology 42:927–935 (2024).",
+    "Piran et al. Disentanglement of single-cell data with biolord. Nature Biotechnology (2024).",
+    "Cui et al. scGPT. Nature Methods 21:1470–1480 (2024).",
+    "Theodoris et al. Transfer learning enables predictions in network biology (Geneformer). Nature 618:616–624 (2023).",
     "Arc Institute. STATE; cell-eval (2025).",
     "Peidli et al. scPerturb: harmonized single-cell perturbation data. Nature Methods (2024).",
+    "Székely & Rizzo. Energy statistics. J. Stat. Plan. Inference 143:1249–1272 (2013).",
+    "Love, Huber & Anders. DESeq2. Genome Biology 15:550 (2014).",
+    "Wolf, Angerer & Theis. SCANPY. Genome Biology 19:15 (2018).",
+    "Rogers & Hahn. Extended-connectivity fingerprints (ECFP). J. Chem. Inf. Model. 50:742–754 (2010).",
+    "Kim et al. PubChem 2023 update. Nucleic Acids Research 51:D1373–D1380 (2023).",
+    "Landrum et al. RDKit: open-source cheminformatics (2024).",
 ]:
     p = doc.add_paragraph(ref, style="List Number"); p.paragraph_format.space_after = Pt(2)
     for r in p.runs:

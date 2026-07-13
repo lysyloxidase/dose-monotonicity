@@ -1,71 +1,126 @@
-% NOTE: verify authors/years/venues before submission; several are approximate.
+% NOTE: verify authors/years/venues/volume-page before submission; several are approximate.
 
+% ---- evaluation critique + benchmarks ----
 @article{ahlmann2025,
   title   = {Deep-learning predictions of gene-perturbation responses do not yet
              outperform simple linear baselines},
   author  = {Ahlmann-Eltze, Constantin and Huber, Wolfgang and Anders, Simon},
-  journal = {Nature Methods},
-  year    = {2025}
+  journal = {Nature Methods}, year = {2025}
 }
-
-@article{srivatsan2020,
-  title   = {Massively multiplex chemical transcriptomics at single-cell resolution},
-  author  = {Srivatsan, Sanjay R. and McFaline-Figueroa, Jos{\'e} L. and Ramani, Vijay
-             and others},
-  journal = {Science},
-  volume  = {367},
-  number  = {6473},
-  pages   = {45--51},
-  year    = {2020}
-}
-
-@misc{tahoe,
-  title        = {Tahoe-100M: a giga-scale single-cell perturbation atlas},
-  author       = {{Tahoe Bio}},
-  howpublished = {\url{https://huggingface.co/datasets/tahoebio/Tahoe-100M}},
-  year         = {2025}
-}
-
-@article{cpa2023,
-  title   = {Predicting cellular responses to complex perturbations in
-             high-throughput screens},
-  author  = {Lotfollahi, Mohammad and Klimovskaia Susmelj, Anna and De Donno, Carlo
-             and others},
-  journal = {Molecular Systems Biology},
-  year    = {2023}
-}
-
-@inproceedings{chemcpa2022,
-  title     = {Predicting single-cell perturbation responses for unseen drugs},
-  author    = {Hetzel, Leon and Boehm, Simon and Kilbertus, Niki and others},
-  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
-  year      = {2022}
-}
-
-@misc{state,
-  title        = {STATE: a model of cellular state and perturbation response},
-  author       = {{Arc Institute}},
-  howpublished = {\url{https://github.com/ArcInstitute/state}},
-  year         = {2025}
-}
-
 @article{scperturb,
   title   = {scPerturb: harmonized single-cell perturbation data},
   author  = {Peidli, Stefan and Green, Tessa D. and Shen, Ciyue and others},
-  journal = {Nature Methods},
-  year    = {2024}
+  journal = {Nature Methods}, year = {2024}
 }
-
 @misc{celleval,
-  title        = {cell-eval: evaluation utilities for single-cell perturbation models},
-  author       = {{Arc Institute}},
-  howpublished = {\url{https://github.com/ArcInstitute/cell-eval}},
-  year         = {2025}
+  title = {cell-eval: evaluation utilities for single-cell perturbation models},
+  author = {{Arc Institute}}, year = {2025},
+  howpublished = {\url{https://github.com/ArcInstitute/cell-eval}}
+}
+@misc{perturbench,
+  title = {PerturBench: benchmarking single-cell perturbation prediction},
+  author = {{PerturBench contributors}}, year = {2024},
+  howpublished = {\url{https://github.com/altoslabs/perturbench}}
 }
 
-@misc{perturbench,
-  title        = {PerturBench: benchmarking single-cell perturbation prediction},
-  author       = {{PerturBench contributors}},
-  howpublished = {\url{https://github.com/altoslabs/perturbench}},
-  year         = {2024}
+% ---- perturbation atlases / data ----
+@article{srivatsan2020,
+  title   = {Massively multiplex chemical transcriptomics at single-cell resolution},
+  author  = {Srivatsan, Sanjay R. and McFaline-Figueroa, Jos{\'e} L. and Ramani, Vijay and others},
+  journal = {Science}, volume = {367}, number = {6473}, pages = {45--51}, year = {2020}
+}
+@misc{tahoe,
+  title = {Tahoe-100M: a giga-scale single-cell perturbation atlas},
+  author = {{Tahoe Bio}}, year = {2025},
+  howpublished = {\url{https://huggingface.co/datasets/tahoebio/Tahoe-100M}}
+}
+@article{dixit2016perturbseq,
+  title   = {Perturb-Seq: dissecting molecular circuits with scalable single-cell RNA
+             profiling of pooled genetic screens},
+  author  = {Dixit, Atray and Parnas, Oren and Li, Biyu and others},
+  journal = {Cell}, volume = {167}, number = {7}, pages = {1853--1866}, year = {2016}
+}
+@article{norman2019,
+  title   = {Exploring genetic interaction manifolds constructed from rich single-cell phenotypes},
+  author  = {Norman, Thomas M. and Horlbeck, Max A. and Replogle, Joseph M. and others},
+  journal = {Science}, volume = {365}, number = {6455}, pages = {786--793}, year = {2019}
+}
+@article{replogle2022,
+  title   = {Mapping information-rich genotype-phenotype landscapes with genome-scale Perturb-seq},
+  author  = {Replogle, Joseph M. and Saunders, Reuben A. and Pogson, Angela N. and others},
+  journal = {Cell}, volume = {185}, number = {14}, pages = {2559--2575}, year = {2022}
+}
+
+% ---- perturbation-response models ----
+@article{cpa2023,
+  title   = {Predicting cellular responses to complex perturbations in high-throughput screens},
+  author  = {Lotfollahi, Mohammad and Klimovskaia Susmelj, Anna and De Donno, Carlo and others},
+  journal = {Molecular Systems Biology}, year = {2023}
+}
+@inproceedings{chemcpa2022,
+  title     = {Predicting single-cell perturbation responses for unseen drugs},
+  author    = {Hetzel, Leon and B{\"o}hm, Simon and Kilbertus, Niki and others},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)}, year = {2022}
+}
+@article{roohani2024gears,
+  title   = {Predicting transcriptional outcomes of novel multigene perturbations with GEARS},
+  author  = {Roohani, Yusuf and Huang, Kexin and Leskovec, Jure},
+  journal = {Nature Biotechnology}, volume = {42}, pages = {927--935}, year = {2024}
+}
+@article{piran2024biolord,
+  title   = {Disentanglement of single-cell data with biolord},
+  author  = {Piran, Zoe and Cohen, Niv and Hoshen, Yedid and Nitzan, Mor},
+  journal = {Nature Biotechnology}, year = {2024}
+}
+@misc{state,
+  title = {STATE: a model of cellular state and perturbation response},
+  author = {{Arc Institute}}, year = {2025},
+  howpublished = {\url{https://github.com/ArcInstitute/state}}
+}
+
+% ---- foundation models ----
+@article{cui2024scgpt,
+  title   = {scGPT: toward building a foundation model for single-cell multi-omics using
+             generative AI},
+  author  = {Cui, Haotian and Wang, Chloe and Maan, Hassaan and others},
+  journal = {Nature Methods}, volume = {21}, pages = {1470--1480}, year = {2024}
+}
+@article{theodoris2023geneformer,
+  title   = {Transfer learning enables predictions in network biology},
+  author  = {Theodoris, Christina V. and Xiao, Ling and Chopra, Anant and others},
+  journal = {Nature}, volume = {618}, pages = {616--624}, year = {2023}
+}
+
+% ---- methods / tooling ----
+@article{love2014deseq2,
+  title   = {Moderated estimation of fold change and dispersion for RNA-seq data with DESeq2},
+  author  = {Love, Michael I. and Huber, Wolfgang and Anders, Simon},
+  journal = {Genome Biology}, volume = {15}, number = {12}, pages = {550}, year = {2014}
+}
+@article{wolf2018scanpy,
+  title   = {SCANPY: large-scale single-cell gene expression data analysis},
+  author  = {Wolf, F. Alexander and Angerer, Philipp and Theis, Fabian J.},
+  journal = {Genome Biology}, volume = {19}, number = {1}, pages = {15}, year = {2018}
+}
+@article{szekely2013energy,
+  title   = {Energy statistics: A class of statistics based on distances},
+  author  = {Sz{\'e}kely, G{\'a}bor J. and Rizzo, Maria L.},
+  journal = {Journal of Statistical Planning and Inference}, volume = {143}, number = {8},
+  pages   = {1249--1272}, year = {2013}
+}
+@article{rogers2010ecfp,
+  title   = {Extended-connectivity fingerprints},
+  author  = {Rogers, David and Hahn, Mathew},
+  journal = {Journal of Chemical Information and Modeling}, volume = {50}, number = {5},
+  pages   = {742--754}, year = {2010}
+}
+@article{kim2023pubchem,
+  title   = {PubChem 2023 update},
+  author  = {Kim, Sunghwan and Chen, Jie and Cheng, Tiejun and others},
+  journal = {Nucleic Acids Research}, volume = {51}, number = {D1}, pages = {D1373--D1380},
+  year    = {2023}
+}
+@misc{rdkit,
+  title = {RDKit: Open-source cheminformatics}, author = {Landrum, Greg and others},
+  year = {2024}, howpublished = {\url{https://www.rdkit.org}}
 }
