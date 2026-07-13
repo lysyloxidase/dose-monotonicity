@@ -52,3 +52,15 @@ is HF-rate-limited — see DATA_NOTES.)
 
 Figures: `results/figures/cross_dataset_monotonicity.png`,
 `results/figures/tahoe_stage3_gt_monotonicity_confounder.png`.
+
+## H1 — monotonicity is orthogonal to accuracy
+
+Per-condition, for the predictive baselines (nearest_drug, train_mean), the monotonicity of a prediction (wMVR) is only weakly correlated with its accuracy (scale-fit RMSE = MSE stand-in; shape Spearman = Pearson-delta stand-in). A controlled pseudo-model sweep spans the whole (accuracy, monotonicity) plane.
+
+| dataset | Spearman(wMVR, RMSE) | Spearman(wMVR, shape) | sweep Spearman | n |
+|---|---|---|---|---|
+| sciplex | -0.10 | -0.25 | +0.23 | 1114 |
+| tahoe | +0.05 | -0.22 | +0.10 | 1508 |
+
+**H1 SUPPORTED**: |Spearman(wMVR, RMSE)| < 0.3 — monotonicity and accuracy are near-orthogonal, so a dedicated dose-ordering metric measures something MSE/Pearson miss (e.g. log_dose has perfect DOA but only moderate accuracy; nearest_drug is accurate but breaks order on Tahoe). Figure: `results/figures/h1_orthogonality.png`.
+
