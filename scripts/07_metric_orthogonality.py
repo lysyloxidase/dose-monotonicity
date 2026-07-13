@@ -70,7 +70,7 @@ def main() -> None:
     ap.add_argument("--config", default="config/config.yaml")
     ap.add_argument("--per-cond", default="results/baseline_per_condition.csv")
     ap.add_argument("--out-fig", default="results/figures/h1_orthogonality.png")
-    ap.add_argument("--report", default="results/REPORT.md")
+    ap.add_argument("--out", default="results/h1_summary.csv")
     args = ap.parse_args()
     cfg = load_config(args.config)
     log = get_logger("07_orthogonality", cfg["paths"]["logs"], cfg["logging"]["level"])
@@ -106,24 +106,11 @@ def main() -> None:
     Path(args.out_fig).parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(args.out_fig, dpi=130); plt.close(fig)
 
-    md = ["\n## H1 — monotonicity is orthogonal to accuracy\n",
-          "Per-condition, for the predictive baselines (nearest_drug, train_mean), the "
-          "monotonicity of a prediction (wMVR) is only weakly correlated with its accuracy "
-          "(scale-fit RMSE = MSE stand-in; shape Spearman = Pearson-delta stand-in). A "
-          "controlled pseudo-model sweep spans the whole (accuracy, monotonicity) plane.\n",
-          "| dataset | Spearman(wMVR, RMSE) | Spearman(wMVR, shape) | sweep Spearman | n |",
-          "|---|---|---|---|---|"]
-    for ds, er, es, sr, n in lines:
-        md.append(f"| {ds} | {er:+.2f} | {es:+.2f} | {sr:+.2f} | {n} |")
-    verdict = all(abs(er) < 0.3 for _, er, *_ in lines)
-    md.append(f"\n**H1 {'SUPPORTED' if verdict else 'mixed'}**: |Spearman(wMVR, RMSE)| < 0.3 — "
-              "monotonicity and accuracy are near-orthogonal, so a dedicated dose-ordering "
-              "metric measures something MSE/Pearson miss (e.g. log_dose has perfect DOA but "
-              "only moderate accuracy; nearest_drug is accurate but breaks order on Tahoe). "
-              f"Figure: `{args.out_fig}`.\n")
-    with open(args.report, "a") as f:
-        f.write("\n".join(md) + "\n")
-    log.info("H1 %s; appended to %s", "SUPPORTED" if verdict else "mixed", args.report)
+    out = pd.DataFrame(lines, columns=["dataset", "spearman_wmvr_rmse",
+                                       "spearman_wmvr_shape", "sweep_spearman", "n"])
+    out.to_csv(args.out, index=False)
+    verdict = bool((out["spearman_wmvr_rmse"].abs() < 0.3).all())
+    log.info("H1 %s; wrote %s", "SUPPORTED" if verdict else "mixed", args.out)
 
 
 if __name__ == "__main__":

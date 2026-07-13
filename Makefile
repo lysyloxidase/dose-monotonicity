@@ -10,14 +10,15 @@ help:
 	@echo "Targets:"
 	@echo "  setup        create .venv and install the CPU statistical stack (requirements.txt)"
 	@echo "  test         run the metrics test suite (pytest)"
-	@echo "  data         [Etap 2/5/6] download + subsample Tahoe & Sci-Plex   (scripts/01,02)"
-	@echo "  pseudobulk   [Etap 2]     build plate-matched pseudobulk + deltas  (scripts/03)"
-	@echo "  baselines    [Etap 4]     run all 6 baselines + CIs + perm p-vals  (scripts/04)"
-	@echo "  models       [Etap 7]     run DL models (STATE / chemCPA / CPA)    (scripts/05)"
-	@echo "  confounder   [Etap 3/7]   cytotoxicity confounder analysis         (scripts/06)"
-	@echo "  orthogonality[Etap 8]     H1: metric orthogonality vs MSE/Pearson  (scripts/07)"
-	@echo "  figures      [Etap 8]     build all figures + REPORT.md            (scripts/08)"
-	@echo "  all          full pipeline end-to-end"
+	@echo "  data         download Tahoe DE (0..TAHOE_END) + Sci-Plex from GEO  (scripts/01,02)"
+	@echo "  pseudobulk   Tahoe dose-series + Sci-Plex streamed pseudobulk      (scripts/03,12)"
+	@echo "  baselines    6 baselines, leave-drug-out, both datasets            (scripts/04)"
+	@echo "  confounder   cytotoxicity confounder + DE noise check              (scripts/06,09)"
+	@echo "  orthogonality H1: wMVR vs accuracy                                 (scripts/07)"
+	@echo "  cells        OPTIONAL real-cell E-distance validation (Tahoe)      (scripts/10)"
+	@echo "  figures      consolidate -> results/REPORT.md + figures            (scripts/13)"
+	@echo "  models       [GPU] STATE / chemCPA / CPA (not implemented)         (scripts/05)"
+	@echo "  all          full CPU pipeline end-to-end"
 
 # ---- Stage 0: environment ----
 .venv:
@@ -31,30 +32,38 @@ setup: .venv
 test:
 	$(PY) -m pytest
 
-# ---- Stages 2-8: pipeline (scripts added in later stages) ----
-data:
-	$(PY) scripts/01_download_tahoe.py --config $(CONFIG)
+# ---- Stages 2-8: CPU pipeline (no GPU) ----
+# TAHOE_END = number of DE files to pull (each cell line ~18-28 files; 0-63 = 3 lines).
+TAHOE_END ?= 64
+
+data:                     # download DE (Tahoe) + Sci-Plex from GEO
+	$(PY) scripts/01_download_tahoe.py --config $(CONFIG) --start 0 --end $(TAHOE_END)
 	$(PY) scripts/02_download_sciplex.py --config $(CONFIG)
 
-pseudobulk:
+pseudobulk:               # Tahoe dose-series (DE) + Sci-Plex streamed pseudobulk
 	$(PY) scripts/03_build_pseudobulk.py --config $(CONFIG)
+	$(PY) scripts/12_sciplex_pseudobulk.py --config $(CONFIG)
 
-baselines:
-	$(PY) scripts/04_run_baselines.py --config $(CONFIG)
+baselines:                # 6 baselines, leave-drug-out, both datasets -> main_table.csv
+	$(PY) scripts/04_run_baselines.py --config $(CONFIG) --dataset both
 
-models:
-	$(PY) scripts/05_run_models.py --config $(CONFIG)
-
-confounder:
+confounder:               # cytotoxicity confounder + DE magnitude noise check
 	$(PY) scripts/06_confounder_analysis.py --config $(CONFIG)
+	$(PY) scripts/09_de_noise_check.py --config $(CONFIG)
 
-orthogonality:
+orthogonality:            # H1: wMVR vs accuracy
 	$(PY) scripts/07_metric_orthogonality.py --config $(CONFIG)
 
-figures:
-	$(PY) scripts/08_make_figures.py --config $(CONFIG)
+cells:                    # OPTIONAL: validate E-distance on real Tahoe cells (5 shards)
+	$(PY) scripts/10_cell_edist_demo.py --config $(CONFIG)
 
-all: setup test data pseudobulk baselines confounder models orthogonality figures
+figures:                  # consolidate results -> REPORT.md + cross-dataset figure
+	$(PY) scripts/13_compare_datasets.py --config $(CONFIG)
+
+models:                   # [Stage 7, GPU] STATE / chemCPA / CPA — not yet implemented
+	@echo "DL models need a GPU; not implemented (see README). Skipping."
+
+all: setup test data pseudobulk baselines confounder orthogonality figures
 
 clean:
 	rm -rf results/figures/*.png results/figures/*.pdf results/logs/*

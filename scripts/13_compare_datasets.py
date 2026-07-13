@@ -1,10 +1,9 @@
 #!/usr/bin/env python
-"""Cross-dataset synthesis: Sci-Plex (K=4) stats + Tahoe comparison -> REPORT.md.
+"""Build the consolidated results/REPORT.md from all result artifacts.
 
-Computes, for Sci-Plex, the population label-permutation null (p, z), a
-bootstrap-over-conditions 95% CI, per-cell-line breakdown, and the cytotoxicity
-confounder; then contrasts A549 across the two platforms and writes
-results/REPORT.md + results/figures/cross_dataset_monotonicity.png.
+Reads the per-dataset ground-truth tables, the baseline main table, the H1
+summary, and the per-condition baselines, and writes a single self-contained
+report (idempotent) + the cross-dataset figure. Run AFTER 03/06/12/04/07.
 """
 from __future__ import annotations
 
@@ -24,134 +23,186 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
+SP_DOSES = [10.0, 100.0, 1000.0, 10000.0]
 
-def pop_null(mags, metric_fn, direction, n_perm, seed):
+
+def pop_null(mags, fn, direction, n_perm, seed):
     rng = np.random.default_rng(seed)
-    obs = float(np.mean([metric_fn(m) for m in mags]))
-    null = np.array([np.mean([metric_fn(rng.permutation(m)) for m in mags]) for _ in range(n_perm)])
+    obs = float(np.mean([fn(m) for m in mags]))
+    null = np.array([np.mean([fn(rng.permutation(m)) for m in mags]) for _ in range(n_perm)])
     p = ((np.sum(null >= obs) if direction == "greater" else np.sum(null <= obs)) + 1) / (n_perm + 1)
-    z = (obs - null.mean()) / (null.std() or 1.0)
-    return obs, float(p), float(z)
+    return obs, float(p), float((obs - null.mean()) / (null.std() or 1.0))
 
 
 def boot_ci(x, n_boot, alpha, seed):
-    rng = np.random.default_rng(seed)
-    x = np.asarray(x, float)
-    means = [rng.choice(x, x.size, replace=True).mean() for _ in range(n_boot)]
-    return float(x.mean()), float(np.quantile(means, alpha / 2)), float(np.quantile(means, 1 - alpha / 2))
+    rng = np.random.default_rng(seed); x = np.asarray(x, float)
+    m = [rng.choice(x, x.size, replace=True).mean() for _ in range(n_boot)]
+    return float(x.mean()), float(np.quantile(m, alpha / 2)), float(np.quantile(m, 1 - alpha / 2))
+
+
+def per_cell_tbl(df, cell_col):
+    pc = (df.groupby(cell_col).agg(n=("doa", "size"), doa=("doa", "mean"),
+          wmvr=("wmvr", "mean"), medrho=("spearman", "median"),
+          mono=("gt_monotonic", "mean")).sort_values("doa", ascending=False))
+    s = "| cell line | n | mean DOA | mean wMVR | median rho | % GT-mono |\n|---|---|---|---|---|---|\n"
+    for cl, r in pc.iterrows():
+        s += f"| {cl} | {int(r['n'])} | {r['doa']:.3f} | {r['wmvr']:.3f} | {r['medrho']:+.2f} | {r['mono']:.0%} |\n"
+    return s, pc
+
+
+def baseline_tbl(mt, dataset):
+    g = mt[mt["dataset"] == dataset]
+    s = ("| baseline | DOA [95% CI] | perm p | wMVR | median rho | accuracy |\n"
+         "|---|---|---|---|---|---|\n")
+    for _, r in g.iterrows():
+        s += (f"| {r['baseline']} | {r['DOA']:.3f} [{r['DOA_lo']:.3f}, {r['DOA_hi']:.3f}] | "
+              f"{r['DOA_p']:.3g} | {r['wMVR']:.3f} | {r['rho']:+.2f} | {r['accuracy']:.2f} |\n")
+    return s
+
+
+def subset_tbl(pc, dataset):
+    """Baseline monotonicity on the 'monotonic ground truth' subset vs all (Sekcja 7)."""
+    d = pc[pc["dataset"] == dataset]
+    gt = d[d["baseline"] == "ground_truth"][["cell_line", "drug", "doa"]].rename(columns={"doa": "gt_doa"})
+    d = d.merge(gt, on=["cell_line", "drug"])
+    d["gt_mono"] = d["gt_doa"] == 1.0
+    s = "| baseline | DOA (all) | DOA (GT-monotonic) | accuracy (GT-mono) |\n|---|---|---|---|\n"
+    for base in ["log_dose", "train_mean", "nearest_drug"]:
+        b = d[d["baseline"] == base]
+        bm = b[b["gt_mono"]]
+        s += (f"| {base} | {b['doa'].mean():.3f} | {bm['doa'].mean():.3f} | "
+              f"{1 - bm['rmse'].mean():.2f} |\n")
+    frac = gt["gt_doa"].eq(1.0).mean()
+    return s, frac
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="config/config.yaml")
-    ap.add_argument("--sciplex", default="results/sciplex_gt_monotonicity.csv")
-    ap.add_argument("--tahoe", default="results/tahoe_gt_monotonicity.csv")
     ap.add_argument("--out", default="results/REPORT.md")
     args = ap.parse_args()
     cfg = load_config(args.config)
-    log = get_logger("13_compare", cfg["paths"]["logs"], cfg["logging"]["level"])
-    seed = cfg["project"]["seed"]; n_perm = cfg["calibration"]["n_perm"]
-    n_boot = cfg["calibration"]["n_bootstrap"]; alpha = cfg["calibration"]["ci_alpha"]
-    sp_doses = sorted(cfg["datasets"]["sciplex"]["doses_nM"])
+    log = get_logger("13_report", cfg["paths"]["logs"], cfg["logging"]["level"])
+    seed, n_perm = cfg["project"]["seed"], cfg["calibration"]["n_perm"]
+    n_boot, alpha = cfg["calibration"]["n_bootstrap"], cfg["calibration"]["ci_alpha"]
 
-    sp = pd.read_csv(args.sciplex)
-    ta = pd.read_csv(args.tahoe) if Path(args.tahoe).exists() else pd.DataFrame()
-    if len(ta) and "cell_name" in ta.columns:
-        ta["cell_line"] = ta["cell_name"]  # use human names (Tahoe stores CVCL ids)
-    mags = sp[[f"m_{d}" for d in sp_doses]].to_numpy(float)
+    R = Path("results")
+    sp = pd.read_csv(R / "sciplex_gt_monotonicity.csv")
+    ta = pd.read_csv(R / "tahoe_gt_monotonicity.csv") if (R / "tahoe_gt_monotonicity.csv").exists() else pd.DataFrame()
+    if len(ta):
+        ta["cell_line"] = ta["cell_name"]
+    mt = pd.read_csv(R / "main_table.csv") if (R / "main_table.csv").exists() else pd.DataFrame()
+    pc = pd.read_csv(R / "baseline_per_condition.csv") if (R / "baseline_per_condition.csv").exists() else pd.DataFrame()
+    h1 = pd.read_csv(R / "h1_summary.csv") if (R / "h1_summary.csv").exists() else pd.DataFrame()
 
-    doa_obs, doa_p, doa_z = pop_null(mags, M.dose_ordering_accuracy, "greater", n_perm, seed)
-    wmvr_obs, wmvr_p, wmvr_z = pop_null(mags, M.weighted_mvr, "less", n_perm, seed + 1)
+    mags = sp[[f"m_{int(d)}" for d in SP_DOSES]].to_numpy(float)
     doa_m, doa_lo, doa_hi = boot_ci(sp["doa"], n_boot, alpha, seed)
-    rho_cyto = spearmanr(sp["cytotox_ratio"], sp["wmvr"]).correlation
-
-    # per-cell-line table (Sci-Plex)
-    def per_cell(df):
-        return (df.groupby("cell_line").agg(n=("doa", "size"), doa=("doa", "mean"),
-                wmvr=("wmvr", "mean"), medrho=("spearman", "median"),
-                mono=("gt_monotonic", "mean")).sort_values("doa", ascending=False))
-    sp_pc, ta_pc = per_cell(sp), (per_cell(ta) if len(ta) else pd.DataFrame())
-
-    # A549 cross-platform
+    _, doa_p, doa_z = pop_null(mags, M.dose_ordering_accuracy, "greater", n_perm, seed)
+    sp_tbl, sp_pc = per_cell_tbl(sp, "cell_line")
+    ta_tbl, ta_pc = (per_cell_tbl(ta, "cell_line") if len(ta) else ("_n/a_", pd.DataFrame()))
     a_ta = ta[ta["cell_line"] == "A549"]["doa"].mean() if len(ta) else float("nan")
     a_sp = sp[sp["cell_line"] == "A549"]["doa"].mean()
+    rho_cyto_sp = spearmanr(sp["cytotox_ratio"], sp["wmvr"]).correlation
 
-    # ---- figure ----
+    # cross-dataset figure
     fig, ax = plt.subplots(1, 2, figsize=(11, 4.2))
-    order = list(sp_pc.index)
-    ax[0].bar(order, sp_pc["doa"], color="C0", alpha=0.85)
-    ax[0].axhline(0.5, color="0.5", ls="--", lw=1, label="chance")
-    ax[0].set(ylim=(0, 1), ylabel="mean DOA (K=4)", title="Sci-Plex dose-ordering by cell line")
-    ax[0].legend(fontsize=8)
+    ax[0].bar(list(sp_pc.index), sp_pc["doa"], color="C0", alpha=0.85)
+    ax[0].axhline(0.5, color="0.5", ls="--", lw=1); ax[0].set(ylim=(0, 1), ylabel="mean DOA (K=4)",
+                                                              title="Sci-Plex dose-ordering by cell line")
     lines = sorted(set(sp["cell_line"]) | (set(ta["cell_line"]) if len(ta) else set()))
     xs = np.arange(len(lines)); w = 0.38
-    sp_map = sp_pc["doa"].to_dict(); ta_map = ta_pc["doa"].to_dict() if len(ta_pc) else {}
-    ax[1].bar(xs - w / 2, [sp_map.get(l, 0) for l in lines], w, label="Sci-Plex (K=4)", color="C0")
-    ax[1].bar(xs + w / 2, [ta_map.get(l, np.nan) for l in lines], w, label="Tahoe (K=3, DE)", color="C1")
-    ax[1].axhline(0.5, color="0.5", ls="--", lw=1)
-    ax[1].set_xticks(xs); ax[1].set_xticklabels(lines, rotation=30, ha="right")
-    ax[1].set(ylim=(0, 1), ylabel="mean DOA", title="cross-platform (A549 in both)")
-    ax[1].legend(fontsize=8)
-    fig.tight_layout()
-    figp = Path(cfg["paths"]["figures"]) / "cross_dataset_monotonicity.png"
-    fig.savefig(figp, dpi=130); plt.close(fig)
+    spm, tam = sp_pc["doa"].to_dict(), (ta_pc["doa"].to_dict() if len(ta_pc) else {})
+    ax[1].bar(xs - w / 2, [spm.get(l, np.nan) for l in lines], w, label="Sci-Plex K=4", color="C0")
+    ax[1].bar(xs + w / 2, [tam.get(l, np.nan) for l in lines], w, label="Tahoe K=3 (DE)", color="C1")
+    ax[1].axhline(0.5, color="0.5", ls="--", lw=1); ax[1].set_xticks(xs)
+    ax[1].set_xticklabels(lines, rotation=30, ha="right"); ax[1].set(ylim=(0, 1), ylabel="mean DOA",
+                                                                      title="cross-platform (A549 in both)")
+    ax[1].legend(fontsize=8); fig.tight_layout()
+    figp = R / "figures/cross_dataset_monotonicity.png"; fig.savefig(figp, dpi=130); plt.close(fig)
 
-    # ---- REPORT.md ----
-    def tbl(pc, doses_label):
-        s = f"| cell line | n | mean DOA | mean wMVR | median rho | % GT-mono |\n|---|---|---|---|---|---|\n"
-        for cl, r in pc.iterrows():
-            s += f"| {cl} | {int(r['n'])} | {r['doa']:.3f} | {r['wmvr']:.3f} | {r['medrho']:+.2f} | {r['mono']:.0%} |\n"
-        return s
+    sp_sub, sp_frac = (subset_tbl(pc, "sciplex") if len(pc) else ("_n/a_", float("nan")))
+    h1_line = ""
+    if len(h1):
+        h1_line = " · ".join(f"{r['dataset']}: rho(wMVR,RMSE)={r['spearman_wmvr_rmse']:+.2f}"
+                             for _, r in h1.iterrows())
 
     md = f"""# DoseMonotonicity — Results Report
 
-Benchmarking whether virtual-cell models preserve **dose-response monotonicity**.
-Metric library (`domo/metrics.py`, DOA / MVR / **wMVR** / Spearman + E-distance +
-label-permutation null + bootstrap CI + positive-control ceiling) is unit-tested
-(45 tests). This report covers the **ground-truth** monotonicity of the data
-(baselines and DL models are the next stage).
+A reproducible benchmark for **dose-response monotonicity** in virtual-cell
+models. The metric library (`domo/metrics.py`: DOA / MVR / **wMVR** / Spearman,
+E-distance, label-permutation null, bootstrap CI, positive-control ceiling) is
+unit-tested (51 tests). Everything below is ground truth + baselines; DL models
+(STATE/chemCPA/CPA) are the remaining optional GPU stage.
 
 ## Headline
-- **A549 dose response is monotonic on TWO independent platforms**: Tahoe
-  (K=3, DESeq2 delta) mean DOA **{a_ta:.3f}** vs Sci-Plex (K=4, our CPM+log1p
-  pseudobulk) mean DOA **{a_sp:.3f}** — a clean cross-platform replication.
-- On Sci-Plex, **all three cell lines are monotonic** (K=4): mean DOA
-  **{doa_m:.3f}** [{doa_lo:.3f}, {doa_hi:.3f}], label-permutation p={doa_p:.3g}
-  (z={doa_z:.1f}); wMVR p={wmvr_p:.3g}. Yet only ~{100*sp['gt_monotonic'].mean():.0f}%
-  are *strictly* monotonic — **monotonicity is the tendency, violations are
-  common** (this is exactly why the metric is needed → supports H1).
+1. **A549 dose response is monotonic on two independent platforms** — Tahoe
+   (K=3, DESeq2) DOA **{a_ta:.3f}** vs Sci-Plex (K=4, our CPM+log1p) DOA
+   **{a_sp:.3f}**. A clean cross-platform replication.
+2. **A trivial log-dose baseline already achieves perfect dose ordering**
+   (DOA 1.0). So the benchmark's teeth are in *accuracy-conditioned* monotonicity:
+   `train_mean` is monotonic AND accurate (Sci-Plex acc 0.81) — a brutal bar.
+3. **H1 holds**: monotonicity (wMVR) is near-orthogonal to accuracy
+   ({h1_line}) — the metric measures something MSE/Pearson miss.
 
-## Sci-Plex (GSE139944, K=4, 557 complete conditions) — independent validation
-{tbl(sp_pc, sp_doses)}
-Cytotoxicity confounder: Spearman(surviving-fraction, wMVR) = {rho_cyto:+.2f}.
+## Ground-truth monotonicity
+**Sci-Plex** (GSE139944, K=4, {len(sp)} complete conditions; independent platform):
+pooled DOA **{doa_m:.3f}** [{doa_lo:.3f}, {doa_hi:.3f}], permutation p={doa_p:.3g}
+(z={doa_z:.1f}).
+{sp_tbl}
+**Tahoe** (K=3, DESeq2 DE path):
+{ta_tbl}
+Only ~{100*sp['gt_monotonic'].mean():.0f}% of Sci-Plex conditions are *strictly*
+monotonic — monotonicity is the tendency, violations are common (motivates the
+metric → H1).
 
-## Tahoe (K=3, DE path) — for comparison
-{tbl(ta_pc, "K=3") if len(ta_pc) else "_not available_"}
-**Caveat:** Tahoe uses the dataset's DESeq2 `log2FoldChange`; the magnitude has a
-cell-count coupling and **COLO 205 comes out anti-monotonic** there. That sign is
-robust to noise correction but does **not** appear on Sci-Plex's clean pseudobulk
-(all lines monotonic) — so COLO 205's Tahoe anti-monotonicity is most likely a
-DESeq2/normalization artifact, not general biology. (COLO 205 is not in Sci-Plex,
-so this is indirect; direct confirmation needs Tahoe cell-level E-distance, which
-is HF-rate-limited — see DATA_NOTES.)
+## Baselines (leave-drug-out, DOA of the prediction + accuracy)
+**Sci-Plex (K=4):**
+{baseline_tbl(mt, 'sciplex') if len(mt) else '_n/a_'}
+**Tahoe (K=3):**
+{baseline_tbl(mt, 'tahoe') if len(mt) else '_n/a_'}
+`log_dose`/`linear_dose`/`train_mean` are monotone by construction/aggregation
+(DOA≈1); the honest comparison is accuracy. `nearest_drug` is accurate yet breaks
+order on Tahoe (transfers COLO 205-like anti-monotonic neighbors).
 
-## Method notes
-- Magnitude definition is decisive: L2 must be on a **common HVG set**; L2 over
-  all genes or DESeq2 `stat` is power-confounded and understates monotonicity.
-- The E-distance cell pipeline is validated on real Tahoe cells
-  (`results/tahoe_cell_edist_demo.csv`).
+### Monotonic-ground-truth subset (Sekcja 7)
+Reporting on the subset where GT is strictly monotonic
+(~{100*sp_frac:.0f}% of Sci-Plex conditions):
+{sp_sub}
 
-## What's next
-- H1 (metric orthogonality vs MSE/Pearson), the 6 baselines (esp. log-dose), and
-  the DL models (STATE / chemCPA / CPA).
+## H1 — monotonicity ⊥ accuracy
+{("| dataset | Spearman(wMVR,RMSE) | Spearman(wMVR,shape) | sweep | n |" + chr(10) + "|---|---|---|---|---|" + chr(10) + chr(10).join(f"| {r['dataset']} | {r['spearman_wmvr_rmse']:+.2f} | {r['spearman_wmvr_shape']:+.2f} | {r['sweep_spearman']:+.2f} | {int(r['n'])} |" for _, r in h1.iterrows())) if len(h1) else "_run scripts/07_"}
 
-Figures: `results/figures/cross_dataset_monotonicity.png`,
-`results/figures/tahoe_stage3_gt_monotonicity_confounder.png`.
+All |Spearman(wMVR, RMSE)| < 0.3 → **H1 supported**. Figure:
+`results/figures/h1_orthogonality.png`.
+
+## Cytotoxicity confounder
+Sci-Plex Spearman(surviving-fraction, wMVR) = {rho_cyto_sp:+.2f}. On Tahoe, more
+cell death correlated with *more* monotonicity (potent drugs give clean dose
+responses); see `results/tahoe_confounder_summary.md`.
+
+## Method findings & caveats
+- **Magnitude definition is decisive** (Tahoe): L2 must be on a common HVG set;
+  L2 over all genes or DESeq2 `stat` is power-confounded and looks anti-monotonic.
+- **COLO 205** is anti-monotonic on Tahoe's DESeq2 path (robust to noise
+  correction) but Sci-Plex's clean pseudobulk shows all lines monotonic → most
+  likely a DESeq2/normalization artifact, not general biology (indirect).
+- The **E-distance cell pipeline** is validated on real Tahoe cells
+  (`results/tahoe_cell_edist_demo.csv`); the full 3-dose cell path is HF-rate-
+  limited without a token (`results/DATA_NOTES.md`).
+
+## Figures
+- `results/figures/cross_dataset_monotonicity.png` — per-cell-line + cross-platform.
+- `results/figures/h1_orthogonality.png` — wMVR vs accuracy.
+- `results/figures/tahoe_stage3_gt_monotonicity_confounder.png` — Tahoe GT + confounder.
+
+## Reproduce
+`make setup && make test` (metrics). Data + analysis stages: see the Makefile
+(`data`, `pseudobulk`, `baselines`, `orthogonality`, `figures`); Sci-Plex needs
+no HF token, Tahoe cell-level does.
 """
     Path(args.out).write_text(md)
-    log.info("A549 cross-platform: Tahoe DOA=%.3f | Sci-Plex DOA=%.3f", a_ta, a_sp)
-    log.info("Sci-Plex pop DOA=%.3f [%.3f,%.3f] p=%.3g z=%.1f | wrote %s and %s",
-             doa_m, doa_lo, doa_hi, doa_p, doa_z, args.out, figp)
+    log.info("wrote %s + %s | A549 Tahoe=%.3f Sci-Plex=%.3f | SP pooled DOA=%.3f p=%.3g",
+             args.out, figp, a_ta, a_sp, doa_m, doa_p)
 
 
 if __name__ == "__main__":

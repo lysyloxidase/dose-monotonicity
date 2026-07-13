@@ -48,7 +48,7 @@ the best achievable at the given sampling noise). These live in
 
 ```bash
 make setup     # create .venv, install the CPU statistical stack
-make test      # run the metrics test suite (38 tests)
+make test      # run the test suite (51 tests: metrics + pseudobulk + baselines)
 ```
 
 No conda is required for Stages 1–6 (pure statistics; CPU/laptop). The full
@@ -71,21 +71,33 @@ in [`results/DATA_NOTES.md`](results/DATA_NOTES.md) rather than guessed.
 ## Layout
 
 ```
-domo/        importable, tested metric + pipeline library (metrics.py done)
-scripts/     01_download … 08_make_figures (numbered pipeline stages)
-tests/       test_metrics.py — synthetic-data property tests (run first)
+domo/        importable, tested library: metrics, pseudobulk, baselines, utils
+scripts/     01 tahoe-DE · 02 sci-plex · 03 tahoe-pseudobulk · 04 baselines ·
+             06 confounder · 07 H1 · 09 DE-noise-check · 10 cells · 12 sci-plex-
+             pseudobulk · 13 report
+tests/       test_metrics.py · test_pseudobulk.py · test_baselines.py
 config/      config.yaml — every path, seed, and hyperparameter
-results/     main_table.csv, figures/, REPORT.md, DATA_NOTES.md
+results/     REPORT.md, main_table.csv, *_gt_monotonicity.csv, DATA_NOTES.md, figures/
 ```
 
 ## Status
 
-- [x] **Stage 0** — repo, `environment.yml`, `config.yaml`, venv, imports verified.
-- [x] **Stage 1** — `domo/metrics.py` + `tests/test_metrics.py` (38 tests green;
-  hardened via an adversarial multi-agent review).
-- [ ] Stage 2 — Tahoe pilot pseudobulk (plate-matched DMSO controls).
-- [ ] Stage 3 — ground-truth monotonicity + cytotoxicity confounder → **review gate**.
-- [ ] Stages 4–8 — baselines, scale-up, Sci-Plex, DL models, H1 + report.
+- [x] **Stage 1** — `domo/metrics.py` + tests (51 tests; adversarially reviewed).
+- [x] **Stages 2–3** — Tahoe DE pseudobulk, ground-truth monotonicity + cytotoxicity
+  confounder. Found the decisive **magnitude-definition** confound.
+- [x] **Stage 5** — scaled to 3 Tahoe cell lines (A549 / COLO 205 / HT-29).
+- [x] **Cell-level** — E-distance validated on real Tahoe cells (full 3-dose path
+  HF-rate-limited without a token; see [DATA_NOTES](results/DATA_NOTES.md)).
+- [x] **Stage 6** — Sci-Plex GSE139944 (K=4, 557 conditions); **A549 monotonicity
+  replicates across platforms** (Tahoe DOA 0.736 ≈ Sci-Plex 0.746).
+- [x] **Stage 4** — all 6 baselines, leave-drug-out, both datasets
+  ([results/main_table.csv](results/main_table.csv)). log-dose & train-mean are
+  trivially monotonic (DOA ≈ 1) — the bar for any model.
+- [x] **H1** — monotonicity is near-orthogonal to accuracy (|Spearman| < 0.3).
+- [ ] **Stage 7 (optional, GPU)** — DL models (STATE / chemCPA / CPA).
+
+Full write-up: [results/REPORT.md](results/REPORT.md). Reproduce the CPU pipeline
+with `make all` (Sci-Plex needs no HF token; Tahoe cell-level does).
 
 ## Guarantees
 
