@@ -75,13 +75,20 @@ def main() -> None:
     pdat = pdat[pdat["cell"].isin(pos.index)].copy()
     pdat["col"] = pos.loc[pdat["cell"]].to_numpy()
     pdat["is_vehicle"] = pdat["vehicle"].astype(str).str.upper().eq("TRUE")
-    pdat["dose"] = pdat["dose"].astype(float)
+    pdat["dose"] = pd.to_numeric(pdat["dose"], errors="coerce")
+    # drop cells that lack a valid cell_type, or (if treated) a drug/dose
+    # (unassigned-hash cells have NaN product_name/dose)
+    before = len(pdat)
+    valid = pdat["cell_type"].notna() & (
+        pdat["is_vehicle"] | (pdat["product_name"].notna() & pdat["dose"].notna()))
+    pdat = pdat[valid].copy()
+    log.info("kept %d/%d cells after dropping unassigned (NaN drug/dose)", len(pdat), before)
 
     # define conditions: treated (cell_type, drug, dose) + vehicle (cell_type)
-    pdat["cond_key"] = np.where(
-        pdat["is_vehicle"],
-        "VEH|" + pdat["cell_type"],
-        pdat["cell_type"] + "|" + pdat["product_name"].astype(str) + "|" + pdat["dose"].astype(str))
+    treated_key = (pdat["cell_type"].astype(str) + "|" + pdat["product_name"].astype(str)
+                   + "|" + pdat["dose"].astype(str))
+    pdat["cond_key"] = np.where(pdat["is_vehicle"],
+                                "VEH|" + pdat["cell_type"].astype(str), treated_key)
     keys = pd.Index(sorted(pdat["cond_key"].unique()))
     key2id = {k: i for i, k in enumerate(keys)}
     pdat["cond_id"] = pdat["cond_key"].map(key2id).to_numpy()
