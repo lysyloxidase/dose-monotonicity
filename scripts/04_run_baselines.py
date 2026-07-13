@@ -29,12 +29,20 @@ from domo import baselines as B  # noqa: E402
 from domo import metrics as M  # noqa: E402
 from domo.utils import get_logger, load_config, set_seeds  # noqa: E402
 
+# doses/ref are read from config (config/config.yaml datasets.*); only the result
+# table path + cell-line column name are structural.
 DATASETS = {
-    "tahoe": dict(table="results/tahoe_gt_monotonicity.csv",
-                  doses=[0.05, 0.5, 5.0], ref=0.05, cell_col="cell_name"),
-    "sciplex": dict(table="results/sciplex_gt_monotonicity.csv",
-                    doses=[10.0, 100.0, 1000.0, 10000.0], ref=10.0, cell_col="cell_line"),
+    "tahoe": dict(table="results/tahoe_gt_monotonicity.csv", cell_col="cell_name",
+                  dose_key="doses_uM", ref_key="dose_ref_uM"),
+    "sciplex": dict(table="results/sciplex_gt_monotonicity.csv", cell_col="cell_line",
+                    dose_key="doses_nM", ref_key="dose_ref_nM"),
 }
+
+
+def dataset_doses(cfg, dataset):
+    spec = DATASETS[dataset]
+    doses = sorted(float(x) for x in cfg["datasets"][dataset][spec["dose_key"]])
+    return doses, float(cfg["datasets"][dataset][spec["ref_key"]])
 ORDER = ["ground_truth", "log_dose", "linear_dose", "nearest_drug", "train_mean",
          "control_nochange", "permute_dose"]
 
@@ -75,7 +83,9 @@ def scale_fit_rmse(m_hat, m_gt):
     denom = float(np.linalg.norm(m_gt)) or 1.0
     if np.allclose(m_hat, 0):
         return 1.0
-    alpha = float(m_hat @ m_gt) / float(m_hat @ m_hat)
+    # clamp alpha >= 0: a magnitude prediction cannot be *negatively* scaled, so an
+    # anti-correlated prediction must not score as accurate (audit finding).
+    alpha = max(0.0, float(m_hat @ m_gt) / float(m_hat @ m_hat))
     return float(np.linalg.norm(alpha * m_hat - m_gt) / denom)
 
 
@@ -87,11 +97,14 @@ def shape_agree(m_hat, m_gt):
     return float(r) if np.isfinite(r) else 0.0
 
 
-def evaluate(dataset, rng):
+def evaluate(dataset, cfg, rng):
     spec = DATASETS[dataset]
     df = pd.read_csv(spec["table"])
-    doses, ref, ccol = spec["doses"], spec["ref"], spec["cell_col"]
+    doses, ref = dataset_doses(cfg, dataset)
+    ccol = spec["cell_col"]
     mcols = magnitude_columns(df, doses)
+    assert len(mcols) == len(doses), \
+        f"{dataset}: config doses {doses} do not match magnitude columns {list(df.columns)}"
     feats = drug_features(dataset)
     per_cond = []
     preds_store = {}  # (dataset, baseline) -> list of m_hat arrays (for the null)
@@ -149,22 +162,24 @@ def main() -> None:
 
     dsets = ["tahoe", "sciplex"] if args.dataset == "both" else [args.dataset]
     pcs, store = [], {}
-    rng = np.random.default_rng(seed)
-    for ds in dsets:
+    # Independent RNG streams per dataset (permute_dose) so results don't depend on
+    # dataset order / CSV row order (audit).
+    for di, ds in enumerate(dsets):
         if not Path(DATASETS[ds]["table"]).exists():
             log.warning("skip %s (missing %s)", ds, DATASETS[ds]["table"]); continue
-        pc, st = evaluate(ds, rng)
+        pc, st = evaluate(ds, cfg, np.random.default_rng([seed, 0, di]))
         pcs.append(pc); store.update(st)
     per_cond = pd.concat(pcs, ignore_index=True)
     Path(args.per_cond_out).parent.mkdir(parents=True, exist_ok=True)
     per_cond.to_csv(args.per_cond_out, index=False)
 
     rows = []
-    for (ds, base), g in per_cond.groupby(["dataset", "baseline"]):
+    for gi, ((ds, base), g) in enumerate(per_cond.groupby(["dataset", "baseline"])):
         doa = g["doa"].to_numpy()
-        boot = [rng.choice(doa, doa.size, replace=True).mean() for _ in range(n_boot)]
+        boot_rng = np.random.default_rng([seed, 1, gi])
+        boot = [boot_rng.choice(doa, doa.size, replace=True).mean() for _ in range(n_boot)]
         lo, hi = np.quantile(boot, [alpha / 2, 1 - alpha / 2])
-        _, p = population_doa_p(store[(ds, base)], args.n_perm, rng)
+        _, p = population_doa_p(store[(ds, base)], args.n_perm, np.random.default_rng([seed, 2, gi]))
         rows.append(dict(dataset=ds, baseline=base, n=len(g),
                          DOA=doa.mean(), DOA_lo=lo, DOA_hi=hi, DOA_p=p,
                          wMVR=g["wmvr"].mean(), rho=g["rho"].median(),

@@ -93,7 +93,10 @@ def main() -> None:
     key2id = {k: i for i, k in enumerate(keys)}
     pdat["cond_id"] = pdat["cond_key"].map(key2id).to_numpy()
     n_cond = len(keys)
-    n_gene = 110984
+    # derive gene count from the gene annotations (matrix gene index is 1-based over
+    # these rows) rather than hardcoding, so it tracks the data (audit).
+    gene_ann = f"{SP}/GSM4150378_sciPlex3_A549_MCF7_K562_screen_gene.annotations.txt.gz"
+    n_gene = pd.read_csv(gene_ann, sep="\t", header=None, usecols=[0]).shape[0]
 
     n_cells = pdat.groupby("cond_id").size().reindex(range(n_cond), fill_value=0).to_numpy()
     ncol = len(cann) + 1
@@ -114,12 +117,12 @@ def main() -> None:
              .set_index("cond_id")[["cell_type", "product_name", "dose", "is_vehicle", "cond_key"]])
     veh_id = {ct: key2id[f"VEH|{ct}"] for ct in pdat["cell_type"].unique()}
 
-    # per-cell-line HVG: top-n_hvg by variance of pseudobulk across that line's treated conditions
-    hvg_by_ct = {}
-    for ct in veh_id:
-        ids = cinfo[(cinfo.cell_type == ct) & (~cinfo.is_vehicle)].index.to_numpy()
-        var = pb[ids].var(axis=0)
-        hvg_by_ct[ct] = np.sort(np.argpartition(var, -n_hvg)[-n_hvg:])
+    # per-cell-line gene set: top-n_hvg by EXPRESSION in the VEHICLE control only.
+    # LEAK-FREE: selecting by variance across TREATED doses would preferentially pick
+    # dose-responsive genes and inflate apparent monotonicity (audit blocker). Using
+    # the vehicle baseline carries no drug/dose information and matches the Tahoe path
+    # (top by baseMean = control-like mean expression).
+    hvg_by_ct = {ct: np.sort(np.argpartition(pb[veh_id[ct]], -n_hvg)[-n_hvg:]) for ct in veh_id}
 
     rows = []
     for (ct, drug), sub in cinfo[~cinfo.is_vehicle].groupby(["cell_type", "product_name"]):

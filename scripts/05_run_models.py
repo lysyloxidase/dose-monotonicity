@@ -28,10 +28,8 @@ from domo import models as MO  # noqa: E402
 from domo.utils import get_logger, load_config, set_seeds  # noqa: E402
 
 DATASETS = {
-    "tahoe": dict(table="results/tahoe_gt_monotonicity.csv",
-                  doses=[0.05, 0.5, 5.0], cell_col="cell_name"),
-    "sciplex": dict(table="results/sciplex_gt_monotonicity.csv",
-                    doses=[10.0, 100.0, 1000.0, 10000.0], cell_col="cell_line"),
+    "tahoe": dict(table="results/tahoe_gt_monotonicity.csv", cell_col="cell_name", dose_key="doses_uM"),
+    "sciplex": dict(table="results/sciplex_gt_monotonicity.csv", cell_col="cell_line", dose_key="doses_nM"),
 }
 
 
@@ -64,14 +62,16 @@ def scale_rmse(mh, mg):
     den = float(np.linalg.norm(mg)) or 1.0
     if np.allclose(mh, 0):
         return 1.0
-    a = float(mh @ mg) / float(mh @ mh)
+    a = max(0.0, float(mh @ mg) / float(mh @ mh))  # no negative scaling (audit)
     return float(np.linalg.norm(a * mh - mg) / den)
 
 
 def run(dataset, cfg, log, seed):
     spec = DATASETS[dataset]
-    df = pd.read_csv(spec["table"]); doses = spec["doses"]; ccol = spec["cell_col"]
+    df = pd.read_csv(spec["table"]); ccol = spec["cell_col"]
+    doses = sorted(float(x) for x in cfg["datasets"][dataset][spec["dose_key"]])
     mc = mag_cols(df, doses)
+    assert len(mc) == len(doses), f"{dataset}: config doses {doses} != magnitude cols {list(df.columns)}"
     moa = moa_map(dataset)
     long = df.melt(id_vars=["drug", ccol], value_vars=mc, var_name="mcol", value_name="magnitude")
     long["dose"] = long["mcol"].str[2:].astype(float)
@@ -117,11 +117,13 @@ def main() -> None:
                              DOA=doa.mean(), DOA_lo=lo, DOA_hi=hi, DOA_p=np.nan,
                              wMVR=g["wmvr"].mean(), rho=g["rho"].median(),
                              accuracy=1 - g["rmse"].mean(), shape_agree=g["shape"].mean()))
-        # H2 verdict vs log-dose (DOA = 1.0 by construction)
-        beats = hi > 1.0
-        log.info("%s learned_model: DOA=%.3f [%.3f,%.3f] wMVR=%.3f acc=%.2f | beats log-dose(DOA=1.0)? %s",
+        # H2: log-dose is DOA=1.0 by construction (an unbeatable ceiling). The honest
+        # question is whether the learned model REACHES it; its CI sitting below 1.0
+        # means it is significantly less monotonic despite being more accurate.
+        reaches = hi >= 1.0 - 1e-9
+        log.info("%s learned_model: DOA=%.3f [%.3f,%.3f] wMVR=%.3f acc=%.2f | reaches log-dose ceiling (DOA=1.0)? %s",
                  ds, doa.mean(), lo, hi, g["wmvr"].mean(), 1 - g["rmse"].mean(),
-                 "YES" if beats else "NO")
+                 "YES" if reaches else "NO (CI below 1.0)")
 
     if Path(args.main_table).exists():
         mt = pd.read_csv(args.main_table)

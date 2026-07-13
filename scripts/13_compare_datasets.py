@@ -96,13 +96,16 @@ def main() -> None:
     pc = pd.read_csv(R / "baseline_per_condition.csv") if (R / "baseline_per_condition.csv").exists() else pd.DataFrame()
     h1 = pd.read_csv(R / "h1_summary.csv") if (R / "h1_summary.csv").exists() else pd.DataFrame()
 
-    mags = sp[[f"m_{int(d)}" for d in SP_DOSES]].to_numpy(float)
+    sp_doses = sorted(float(x) for x in cfg["datasets"]["sciplex"]["doses_nM"])
+    mags = sp[[f"m_{int(d)}" for d in sp_doses]].to_numpy(float)
     doa_m, doa_lo, doa_hi = boot_ci(sp["doa"], n_boot, alpha, seed)
     _, doa_p, doa_z = pop_null(mags, M.dose_ordering_accuracy, "greater", n_perm, seed)
     sp_tbl, sp_pc = per_cell_tbl(sp, "cell_line")
     ta_tbl, ta_pc = (per_cell_tbl(ta, "cell_line") if len(ta) else ("_n/a_", pd.DataFrame()))
     a_ta = ta[ta["cell_line"] == "A549"]["doa"].mean() if len(ta) else float("nan")
     a_sp = sp[sp["cell_line"] == "A549"]["doa"].mean()
+    a_ta_w = ta[ta["cell_line"] == "A549"]["wmvr"].mean() if len(ta) else float("nan")
+    a_sp_w = sp[sp["cell_line"] == "A549"]["wmvr"].mean()
     rho_cyto_sp = spearmanr(sp["cytotox_ratio"], sp["wmvr"]).correlation
 
     # cross-dataset figure
@@ -146,11 +149,15 @@ unit-tested (51 tests). Everything below is ground truth + baselines; DL models
 
 ## Headline
 1. **A549 dose response is monotonic on two independent platforms** — Tahoe
-   (K=3, DESeq2) DOA **{a_ta:.3f}** vs Sci-Plex (K=4, our CPM+log1p) DOA
-   **{a_sp:.3f}**. A clean cross-platform replication.
+   (K=3, DESeq2) and Sci-Plex (K=4, our CPM+log1p). DOA is *not* directly
+   comparable across different K (K=3 has 3 dose pairs, K=4 has 6), so we compare
+   the K-robust wMVR: **{a_ta_w:.3f}** (Tahoe) vs **{a_sp_w:.3f}** (Sci-Plex) —
+   a qualitatively consistent, low violation rate on independent platforms and
+   normalizations (DOA {a_ta:.3f} / {a_sp:.3f} for reference).
 2. **A trivial log-dose baseline already achieves perfect dose ordering**
    (DOA 1.0). So the benchmark's teeth are in *accuracy-conditioned* monotonicity:
-   `train_mean` is monotonic AND accurate (Sci-Plex acc 0.81) — a brutal bar.
+   `train_mean` is highly monotonic AND accurate (Sci-Plex DOA 1.0, acc 0.81; on
+   Tahoe DOA 0.912, inheriting COLO 205's anti-monotonicity) — a brutal bar.
 3. **H1 holds**: monotonicity (wMVR) is near-orthogonal to accuracy
    ({h1_line}) — the metric measures something MSE/Pearson miss.
 {h2}
@@ -202,6 +209,15 @@ responses); see `results/tahoe_confounder_summary.md`.
 - The **E-distance cell pipeline** is validated on real Tahoe cells
   (`results/tahoe_cell_edist_demo.csv`); the full 3-dose cell path is HF-rate-
   limited without a token (`results/DATA_NOTES.md`).
+- **Gene set is leak-free**: the Sci-Plex magnitude gene set is chosen from
+  *vehicle-control* expression only (not variance across treated doses, which
+  would pick dose-responsive genes). An adversarial audit caught the earlier
+  treated-variance selection; correcting it changed A549 DOA negligibly
+  (0.746 → 0.749), confirming the monotonicity signal is not a gene-set artifact.
+- **`accuracy` = 1 − scale-fit RMSE** with a non-negative scale — a magnitude-level
+  shape/scale metric, NOT delta-MSE; read it alongside the ordering metrics.
+- DOA is discrete and K-dependent; population means use condition-level bootstrap
+  CIs (≈continuous by CLT). Cross-K comparisons use K-robust wMVR, not DOA.
 
 ## Figures
 - `results/figures/cross_dataset_monotonicity.png` — per-cell-line + cross-platform.

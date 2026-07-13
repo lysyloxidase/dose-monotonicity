@@ -138,4 +138,7 @@ Design: 189 drugs × 3 cell lines × 4 doses; **all 564 (cell_line, drug) pairs
 have the full 4-dose series** (median 264 cells/condition). Control = `vehicle`
 cells of the same cell_type (dose 0). K=4 ⇒ 6 dose pairs (a stronger ordering
 test than Tahoe's K=3). Pseudobulk = mean over cells of `log1p(count/n.umi*1e4)`,
-streamed (see `scripts/12_sciplex_pseudobulk.py`).
+streamed (see `scripts/12_sciplex_pseudobulk.py`). The magnitude gene set is the
+top-2000 genes by **vehicle-control** expression (leak-free: selecting by variance
+across treated doses would pick dose-responsive genes and inflate monotonicity —
+an audit caught this; the fix changed A549 DOA by <0.01).

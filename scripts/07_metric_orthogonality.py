@@ -32,8 +32,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-GT_TABLES = {"tahoe": ("results/tahoe_gt_monotonicity.csv", [0.05, 0.5, 5.0]),
-             "sciplex": ("results/sciplex_gt_monotonicity.csv", [10.0, 100.0, 1000.0, 10000.0])}
+GT_TABLES = {"tahoe": ("results/tahoe_gt_monotonicity.csv", "doses_uM"),
+             "sciplex": ("results/sciplex_gt_monotonicity.csv", "doses_nM")}
 
 
 def _mcols(df, doses):
@@ -87,7 +87,8 @@ def main() -> None:
         emp_rho = spearmanr(g["wmvr"], g["rmse"]).correlation if len(g) > 5 else float("nan")
         emp_rho_shape = spearmanr(g["wmvr"], g["shape_agree"]).correlation if len(g) > 5 else float("nan")
         # controlled sweep
-        tbl, doses = GT_TABLES[ds]
+        tbl, dose_key = GT_TABLES[ds]
+        doses = sorted(float(x) for x in cfg["datasets"][ds][dose_key])
         if Path(tbl).exists():
             df = pd.read_csv(tbl); mags = df[_mcols(df, doses)].dropna().to_numpy(float)
             sweep = controlled_sweep(mags[: min(len(mags), 400)], rng)
