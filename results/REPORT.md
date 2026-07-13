@@ -19,7 +19,7 @@ unit-tested (51 tests). Everything below is ground truth + baselines; DL models
    Tahoe DOA 0.912, inheriting COLO 205's anti-monotonicity) — a brutal bar.
 3. **H1 holds**: monotonicity (wMVR) is near-orthogonal to accuracy
    (sciplex: rho(wMVR,RMSE)=-0.08 · tahoe: rho(wMVR,RMSE)=+0.05) — the metric measures something MSE/Pearson miss.
-4. **H2 supported on a real trained DL model** (neural perturbation net, trained on the Apple MPS GPU, predicting the full 2000-gene delta): it does **not** reach the log-dose ordering ceiling (DOA 0.959 [0.931, 0.983] < 1.0) and only achieves Pearson-delta 0.33. Notably its predictions are MORE monotonic than the ground truth (DOA 0.959 vs 0.767) — the net imposes a smooth dose prior rather than learning real violations, so high DOA here signals over-smoothing, not fidelity.
+4. **H2 supported on a real trained DL model** (neural perturbation net, trained on the Apple MPS GPU, predicting the full 2000-gene delta): it does **not** reach the log-dose ordering ceiling (DOA 0.959 [0.931, 0.983] < 1.0) and only achieves Pearson-delta 0.33. Notably its predictions are MORE monotonic than the ground truth (DOA 0.959 vs 0.767) — the net imposes a smooth dose prior rather than learning real violations, so high DOA here signals over-smoothing, not fidelity. **Robust to model strength**: a stronger net (ECFP4 fingerprints + residual blocks, rigorous 5-fold leave-drug-out) also fails to reach the ceiling and is no more accurate.
 
 
 ## Ground-truth monotonicity
@@ -98,6 +98,8 @@ A conditional perturbation net (MoA + cell-line embeddings + log-dose → full 2
 | H1: Spearman(wMVR, delta-MSE) | -0.02 |
 
 Two findings on a genuine trained DL model: (1) **H2** — it does not reach the trivial log-dose ordering ceiling; (2) it is MORE monotonic than reality (DOA 0.959 > GT 0.767) while only weakly accurate (Pearson 0.33) — it imposes a smooth dose prior. So high DOA is NOT evidence of a good model, reinforcing why monotonicity must be read jointly with accuracy. This is the STATE/chemCPA-style test on an MPS-feasible network; the named GPU models plug into the same harness (`domo/models.py`).
+
+**Does a STRONGER model reach the ceiling? No.** A larger net with real molecular structure (ECFP4 fingerprints, 188 drugs) + residual blocks, under rigorous **5-fold leave-drug-out** (every drug held out; 564 conditions), gives DOA **0.930 [0.914, 0.944]** (still < 1.0), Pearson-delta **0.24**, wMVR 0.044. So **H2 is robust to model strength**: adding chemistry, depth, and a harder split neither reaches the log-dose ordering ceiling nor improves accuracy — both nets over-smooth (DOA ≫ GT 0.743 while Pearson stays low). The bottleneck is predicting held-out-drug dose-response, not monotonicity.
 
 ## H1 — monotonicity ⊥ accuracy
 | dataset | Spearman(wMVR,RMSE) | Spearman(wMVR,shape) | sweep | n |

@@ -17,5 +17,6 @@ tqdm>=4.66
 # pertpy>=0.9
 # rdkit>=2023.9
 # GEOparse>=2.0
-# For the neural perturbation model (scripts/15; runs on Apple MPS / CUDA / CPU):
+# For the neural perturbation models (scripts/15, 16; run on Apple MPS / CUDA / CPU):
 # torch>=2.2
+# rdkit>=2023.9   # ECFP4 fingerprints for scripts/16
